@@ -2013,7 +2013,7 @@ function Remove-TweakOneDrive {
 # ---- Pilote NVIDIA : recherche et installation -------------------------------------------------------
 
 function Invoke-GTHttpText([string]$Url) {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Enable-GTTls
     $ProgressPreference = 'SilentlyContinue'
     $r = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 30
     return [string]$r.Content
@@ -2089,20 +2089,52 @@ function Open-GTLockedFile([string]$Path) {
 
 # Taille maximale d'un telechargement (pilote NVIDIA, installateurs d'applications) : au-dela, il est arrete et le fichier partiel supprime,
 # pour qu'une reponse anormale ne remplisse pas le disque (2 Go par defaut ; les plus gros installateurs font moins de 1,5 Go).
+# Protocoles TLS choisis par Windows (SystemDefault) : TLS 1.2 et, sur Windows 11, TLS 1.3. Forcer Tls12 seul excluait TLS 1.3 ;
+# ajouter Tls13 a la main fait echouer la negociation sur un Windows 10 qui ne le gere pas.
+function Enable-GTTls {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::SystemDefault
+}
+
+# Redirections suivies a la main : https uniquement a chaque etape (HttpWebRequest de .NET Framework suit une redirection vers http).
+$script:GT_MaxRedirects = 5
+
+# Adresse suivante d'une redirection, relative ou absolue ; refusee si elle n'est pas en https.
+function Resolve-GTRedirect([string]$From, [string]$Location) {
+    if ([string]::IsNullOrWhiteSpace($Location)) { throw 'redirection sans adresse' }
+    $u = New-Object Uri((New-Object Uri($From)), $Location)
+    if ($u.Scheme -ne 'https') { throw ('redirection refusée vers une adresse non https : ' + $u.GetLeftPart([UriPartial]::Authority)) }
+    return $u.AbsoluteUri
+}
+
 # Telecharge $Url dans $Dest (nouveau fichier) en refusant plus de $MaxBytes octets, annonces (Content-Length) ou recus ;
 # $TimeoutSec borne la duree totale. En cas d'erreur, le fichier partiel est supprime.
 function Save-GTDownload {
     param([Parameter(Mandatory)][string]$Url, [Parameter(Mandatory)][string]$Dest, [long]$MaxBytes = 2GB, [int]$TimeoutSec = 3000)
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $req = [Net.HttpWebRequest]::Create($Url)
-    $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) WindowsPowerShell/5.1'
-    $req.Timeout = 60000
-    $req.ReadWriteTimeout = 60000
-    $req.AllowAutoRedirect = $true
+    Enable-GTTls
+    if ($Url -notmatch '^https://') { throw 'téléchargement refusé : adresse non https' }
     $limite = [DateTime]::UtcNow.AddSeconds($TimeoutSec)
     $resp = $null; $in = $null; $out = $null; $ok = $false
     try {
-        $resp = $req.GetResponse()
+        $adresse = $Url
+        for ($i = 0; ; $i++) {
+            $req = [Net.HttpWebRequest]::Create($adresse)
+            $req.UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) WindowsPowerShell/5.1'
+            $req.Timeout = 60000
+            $req.ReadWriteTimeout = 60000
+            $req.AllowAutoRedirect = $false
+            try { $resp = $req.GetResponse() }
+            catch [Net.WebException] { if ($null -ne $_.Exception.Response) { $resp = $_.Exception.Response } else { throw } }
+            $code = [int]$resp.StatusCode
+            if ($code -ge 300 -and $code -lt 400) {
+                $suivante = $resp.Headers['Location']
+                $resp.Dispose(); $resp = $null
+                if ($i -ge $script:GT_MaxRedirects) { throw ('téléchargement refusé : plus de ' + $script:GT_MaxRedirects + ' redirections') }
+                $adresse = Resolve-GTRedirect $adresse $suivante
+                continue
+            }
+            if ($code -lt 200 -or $code -ge 300) { throw ('téléchargement refusé : réponse HTTP ' + $code) }
+            break
+        }
         if ($resp.ContentLength -gt $MaxBytes) { throw ('téléchargement refusé : ' + [math]::Floor($resp.ContentLength / 1MB) + ' Mo annoncés, ' + [math]::Floor($MaxBytes / 1MB) + ' Mo au plus') }
         $in = $resp.GetResponseStream()
         $out = New-Object System.IO.FileStream($Dest, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
@@ -2367,7 +2399,23 @@ function Get-GTInstalledDisplayNames {
             if ($n) { $names += [string]$n }
         }
     }
+    # Paquets du Microsoft Store, sous la forme « appx:<nom du paquet> » (nom complet avant le premier « _ »).
+    foreach ($k in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications',
+                     'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages')) {
+        if (-not (Test-Path -LiteralPath $k)) { continue }
+        foreach ($s in @(Get-ChildItem -LiteralPath $k -ErrorAction SilentlyContinue)) { $names += ('appx:' + ($s.PSChildName -split '_')[0]) }
+    }
     return $names
+}
+
+# Vrai si un paquet Store installe (« appx:<nom> ») contient l'un des textes (sans tenir compte de la casse).
+function Test-GTAppxInstalled([string[]]$Appx, [string[]]$Installed) {
+    foreach ($x in @($Appx | Where-Object { $_ })) {
+        foreach ($n in @($Installed)) {
+            if ($n -and $n.StartsWith('appx:', [StringComparison]::OrdinalIgnoreCase) -and $n.IndexOf($x, 5, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+        }
+    }
+    return $false
 }
 
 # Vrai si un programme installe a un nom qui commence par l'un des prefixes (sans tenir compte de la casse).
@@ -2423,17 +2471,40 @@ function Test-GTAppUrl([string]$Url) {
 # Points de remplacement pour les tests (telechargement, signature, lancement de l'installateur).
 function Save-GTAppDownload([string]$Url, [string]$Dest) { Save-GTDownload -Url $Url -Dest $Dest }
 function Get-GTAppSignature([string]$Path) { return (Get-AuthenticodeSignature -LiteralPath $Path) }
+# Attente maximale d'un installateur (les plus gros, Battle.net ou EA app, restent sous 10 min) : au-dela, il est arrete avec ses
+# processus enfants et l'application suivante est installee, au lieu de bloquer toute la categorie jusqu'a la limite de l'option.
+$script:GT_InstallerTimeoutSec = 900
+
 function Start-GTAppInstaller([string]$Path, [string]$Type, [string]$Arguments) {
     if ($Type -eq 'msi') {
         $msiexec = Join-Path $env:SystemRoot 'System32\msiexec.exe'
-        $p = Start-Process -FilePath $msiexec -ArgumentList @('/i', ('"' + $Path + '"'), '/qn', '/norestart') -Wait -PassThru
+        $p = Start-Process -FilePath $msiexec -ArgumentList @('/i', ('"' + $Path + '"'), '/qn', '/norestart') -PassThru
     } elseif ([string]::IsNullOrWhiteSpace($Arguments)) {
         # Un installateur qui s'affiche attendrait un clic, jusqu'a la limite de l'option (et sans personne devant l'ecran pour la routine).
         throw 'installation silencieuse inconnue pour cet installateur : rien n''a été lancé'
     } else {
-        $p = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
+        $p = Start-Process -FilePath $Path -ArgumentList $Arguments -PassThru
     }
-    return [int]$p.ExitCode
+    return (Wait-GTInstaller $p $script:GT_InstallerTimeoutSec)
+}
+
+# Code de sortie du processus, ou erreur s'il depasse $TimeoutSec (arrete avec ses enfants : taskkill /T).
+function Wait-GTInstaller($Process, [int]$TimeoutSec) {
+    # Poignee lue tout de suite : sans elle, ExitCode d'un processus lance par Start-Process -PassThru peut rester vide.
+    $null = $Process.Handle
+    if (-not $Process.WaitForExit($TimeoutSec * 1000)) {
+        $taskkill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+        & $taskkill /PID $Process.Id /T /F 2>&1 | Out-Null
+        throw ('l''installateur ne s''est pas terminé en ' + [math]::Round($TimeoutSec / 60) + ' min : arrêté (une fenêtre attendait peut-être une réponse)')
+    }
+    $Process.WaitForExit()
+    return [int]$Process.ExitCode
+}
+
+# winget install, borne comme un installateur direct (winget attend l'installateur du paquet, qui peut rester bloque).
+function Invoke-GTWingetInstall([string]$Winget, [string[]]$Arguments) {
+    $p = Start-Process -FilePath $Winget -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+    return (Wait-GTInstaller $p $script:GT_InstallerTimeoutSec)
 }
 
 # 0 = reussite ; 3010 et 1641 = reussite, redemarrage necessaire (Windows Installer et Burn).
@@ -2481,13 +2552,15 @@ function Install-GTAppSelection {
     foreach ($id in $r.Names) {
         $app = $apps | Where-Object { [string]$_.id -eq $id } | Select-Object -First 1
         $nom = [string]$app.nom
-        if (($app.installe -and (Test-GTAppInstalled @($app.installe) $installed)) -or ($app.fichiers -and (Test-GTAppFiles @($app.fichiers)))) { $deja += $nom; continue }
+        if (($app.installe -and (Test-GTAppInstalled @($app.installe) $installed)) -or ($app.appx -and (Test-GTAppxInstalled @($app.appx) $installed)) -or ($app.fichiers -and (Test-GTAppFiles @($app.fichiers)))) { $deja += $nom; continue }
         $fait = $false; $raison = ''
         if ($winget -and $app.winget) {
             $source = if ([string]$app.source -eq 'msstore') { 'msstore' } else { 'winget' }
-            $w = Invoke-GTNative $winget @('install', '--id', [string]$app.winget, '--exact', '--source', $source, '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
-            if (Test-GTWingetOk $w.ExitCode) { $fait = $true; if (Test-GTWingetReboot $w.ExitCode) { $reboot = $true } }
-            else { $raison = 'winget code ' + $w.ExitCode }
+            try {
+                $code = Invoke-GTWingetInstall $winget @('install', '--id', [string]$app.winget, '--exact', '--source', $source, '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+                if (Test-GTWingetOk $code) { $fait = $true; if (Test-GTWingetReboot $code) { $reboot = $true } }
+                else { $raison = 'winget code ' + $code }
+            } catch { $raison = 'winget : ' + $_.Exception.Message }
         }
         if (-not $fait -and $app.url) {
             try { if (Install-GTAppDirect $app) { $reboot = $true }; $fait = $true }

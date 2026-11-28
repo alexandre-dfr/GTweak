@@ -359,7 +359,7 @@ namespace GamingTweaker.Core
 
         private static async Task TelechargerAsync(string url, string destination)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            Tls.Activer();
             using (var c = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
             {
                 c.DefaultRequestHeaders.UserAgent.ParseAdd("GamingTweaker/" + VersionCourante);
@@ -400,7 +400,7 @@ namespace GamingTweaker.Core
 
         private static async Task<string> LireSignatureAsync(string url)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            Tls.Activer();
             using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = SignatureRelease.TailleMaxFichier })
             {
                 c.DefaultRequestHeaders.UserAgent.ParseAdd("GamingTweaker/" + VersionCourante);
@@ -414,7 +414,7 @@ namespace GamingTweaker.Core
 
         private static async Task<string> HttpGetAsync(string url)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            Tls.Activer();
             using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
             {
                 // L'API GitHub refuse les requêtes sans User-Agent ; aucun identifiant de la machine ou de l'utilisateur n'est envoyé.

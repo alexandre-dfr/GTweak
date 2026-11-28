@@ -75,6 +75,29 @@ namespace GamingTweaker.Tests
             Assert.Contains(e, x => x.StartsWith("e :") && x.Contains("ni winget"));
         }
 
+        [Fact]
+        public void Chaque_application_a_un_moyen_de_detection_et_validate_refuse_sinon()
+        {
+            // Sans détection, winget serait relancé à chaque exécution et l'application jamais « déjà installée ».
+            Assert.All(Apps, a => Assert.True(a.Installe.Count > 0 || a.Fichiers.Count > 0 || a.Appx.Count > 0, a.Id));
+            var e = AppsCatalogue.Validate(new[]
+            {
+                new AppInstallable { Id = "s", Categorie = "applis", Nom = "S", Winget = "9ABCDEF", Source = "msstore" },
+                new AppInstallable { Id = "t", Categorie = "applis", Nom = "T", Winget = "9ABCDEF", Source = "msstore", Appx = new List<string> { "Nom; calc" } },
+            });
+            Assert.Contains(e, x => x.StartsWith("s :") && x.Contains("aucune détection"));
+            Assert.Contains(e, x => x.StartsWith("t :") && x.Contains("paquet Store"));
+        }
+
+        [Fact]
+        public void Une_application_du_store_est_reconnue_par_le_nom_de_son_paquet()
+        {
+            var xbox = Apps.Single(a => a.Id == "xbox");
+            Assert.True(AppsCatalogue.EstInstallee(xbox, new[] { "appx:Microsoft.GamingApp" }, _ => false));
+            Assert.False(AppsCatalogue.EstInstallee(xbox, new[] { "Microsoft.GamingApp" }, _ => false));   // un DisplayName n'est pas un paquet
+            Assert.False(AppsCatalogue.EstInstallee(xbox, new[] { "appx:Microsoft.XboxGameOverlay" }, _ => false));
+        }
+
         [Fact] public void Le_json_compact_tient_sur_une_ligne()
         {
             var j = AppsCatalogue.JsonCompact();
@@ -284,6 +307,63 @@ namespace GamingTweaker.Tests
             Assert.Contains("install --id 9MV0B5HZVK9Z --exact --source msstore", log);
             Assert.DoesNotContain("pirate", log);
             Assert.DoesNotContain("download", log);
+        }
+
+        [Fact]
+        public void Une_application_du_store_deja_installee_est_ignoree()
+        {
+            var r = Apply("launchers", new[] { "xbox" }, Doubles(true, 0, "CN=Valve Corp.", "appx:Microsoft.GamingApp"));
+            Assert.Contains("##GT|skip|ins.launchers|déjà installée(s) : Xbox (PC Game Pass)", r);
+            Assert.Equal("", Log());
+        }
+
+        [Fact]
+        public void Un_installateur_qui_ne_se_termine_pas_est_arrete()
+        {
+            var r = string.Join("\n", PsCommon.Eval(
+                "$p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\ping.exe') -ArgumentList @('-n', '30', '127.0.0.1') -WindowStyle Hidden -PassThru\n"
+              + "try { Wait-GTInstaller $p 1 | Out-Null; Write-Output 'termine' } catch { Write-Output $_.Exception.Message }\n"
+              + "Start-Sleep -Milliseconds 500\nWrite-Output $p.HasExited"));
+            Assert.Contains("ne s'est pas terminé", r);
+            Assert.EndsWith("True", r);
+        }
+
+        [Fact]
+        public void Le_code_de_sortie_de_l_installateur_est_lu()
+        {
+            var r = string.Join("\n", PsCommon.Eval(
+                "$p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\cmd.exe') -ArgumentList @('/c', 'exit 3010') -WindowStyle Hidden -PassThru\n"
+              + "Write-Output (Wait-GTInstaller $p 60)"));
+            Assert.Equal("3010", r);
+        }
+
+        [Theory]
+        [InlineData("https://a.example/x", "https://b.example/y.exe", "https://b.example/y.exe")]
+        [InlineData("https://a.example/d/x", "/f/y.exe", "https://a.example/f/y.exe")]
+        [InlineData("https://a.example/d/x", "y.exe", "https://a.example/d/y.exe")]
+        public void Une_redirection_https_est_suivie(string depuis, string location, string attendu)
+        {
+            Assert.Equal(attendu, string.Join("", PsCommon.Eval("Write-Output (Resolve-GTRedirect " + Q(depuis) + " " + Q(location) + ")")));
+        }
+
+        [Theory]
+        [InlineData("http://b.example/y.exe")]
+        [InlineData("ftp://b.example/y.exe")]
+        [InlineData("")]
+        public void Une_redirection_hors_https_est_refusee(string location)
+        {
+            var r = string.Join("", PsCommon.Eval("try { Resolve-GTRedirect 'https://a.example/x' " + Q(location) + " | Out-Null; Write-Output 'suivie' } catch { Write-Output 'refusee' }"));
+            Assert.Equal("refusee", r);
+        }
+
+        [Fact]
+        public void Le_telechargement_refuse_une_adresse_non_https_et_garde_les_protocoles_de_windows()
+        {
+            var f = PsCommon.CommonText();
+            Assert.DoesNotContain("SecurityProtocol = [Net.SecurityProtocolType]::Tls12", f);
+            Assert.Contains("AllowAutoRedirect = $false", f);
+            var r = string.Join("", PsCommon.Eval("try { Save-GTDownload -Url 'http://a.example/x.exe' -Dest (Join-Path $env:TEMP 'gt-x.exe'); Write-Output 'ok' } catch { Write-Output $_.Exception.Message }"));
+            Assert.Contains("non https", r);
         }
 
         [Fact]

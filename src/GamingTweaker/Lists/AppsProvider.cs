@@ -44,6 +44,11 @@ namespace GamingTweaker.Lists
         /// l'application déjà installée : pour celles qui n'ont pas d'entrée dans « Programmes et fonctionnalités » (DirectX).
         /// </summary>
         [JsonProperty("fichiers")] public List<string> Fichiers { get; set; } = new List<string>();
+        /// <summary>
+        /// Applications du Microsoft Store (sans entrée dans « Programmes et fonctionnalités ») : textes cherchés dans le nom des paquets
+        /// installés (« Microsoft.GamingApp »), lus dans le registre sous la forme « appx:&lt;nom du paquet&gt; ».
+        /// </summary>
+        [JsonProperty("appx")] public List<string> Appx { get; set; } = new List<string>();
         /// <summary>Matériel qui fait proposer l'application d'office : « usb:VVVV », « carte-mere:NOM », « gpu:NVIDIA|AMD », « intel ».</summary>
         [JsonProperty("marque")] public string Marque { get; set; }
         /// <summary>Cochée d'office quand l'option est cochée sans choix (composants).</summary>
@@ -113,6 +118,11 @@ namespace GamingTweaker.Lists
         private static readonly Regex ReMarque = new Regex(@"^(usb:[0-9A-F]{4}|carte-mere:[A-Z0-9\-]+|gpu:(NVIDIA|AMD)|intel)$", RegexOptions.CultureInvariant);
 
         /// <summary>Erreurs du catalogue (vide si valide) : chaque application doit pouvoir être installée ou indiquée (winget, lien direct ou page).</summary>
+        private static bool Vide(List<string> l) { return l == null || l.All(string.IsNullOrWhiteSpace); }
+
+        /// <summary>Préfixe des noms de paquets Store ajoutés à la liste des programmes installés.</summary>
+        public const string PrefixeAppx = "appx:";
+
         public static List<string> Validate(IEnumerable<AppInstallable> apps)
         {
             var err = new List<string>();
@@ -140,6 +150,10 @@ namespace GamingTweaker.Lists
                 foreach (var f in a.Fichiers ?? new List<string>())
                     if (f == null || !ReFichier.IsMatch(f) || f.Contains("..")) err.Add(id + " : fichier de détection « " + f + " » refusé (%SystemRoot%, %ProgramFiles%… suivi d'un chemin).");
                 if (!string.IsNullOrEmpty(a.Marque) && !ReMarque.IsMatch(a.Marque)) err.Add(id + " : marque « " + a.Marque + " » non reconnue.");
+                // Sans moyen de détection, l'application serait réinstallée (winget relancé) à chaque exécution et jamais « déjà installée ».
+                if (Vide(a.Installe) && Vide(a.Fichiers) && Vide(a.Appx)) err.Add(id + " : aucune détection (installe, fichiers ou appx).");
+                foreach (var x in a.Appx ?? new List<string>())
+                    if (string.IsNullOrWhiteSpace(x) || !Regex.IsMatch(x, @"^[A-Za-z0-9.\-]+$")) err.Add(id + " : nom de paquet Store « " + x + " » invalide.");
             }
             return err;
         }
@@ -174,6 +188,20 @@ namespace GamingTweaker.Lists
                     }
                     catch (Exception exc) { TraceAppli.Erreur("installation : lecture des programmes installés", exc); }
                 }
+            // Paquets du Microsoft Store (nom complet « Nom_version_archi__éditeur ») : tous les utilisateurs, puis l'utilisateur courant.
+            foreach (var paire in new[]
+            {
+                new KeyValuePair<Microsoft.Win32.RegistryHive, string>(Microsoft.Win32.RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications"),
+                new KeyValuePair<Microsoft.Win32.RegistryHive, string>(Microsoft.Win32.RegistryHive.CurrentUser, @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"),
+            })
+                try
+                {
+                    using (var b = Microsoft.Win32.RegistryKey.OpenBaseKey(paire.Key, Microsoft.Win32.RegistryView.Registry64))
+                    using (var k = b.OpenSubKey(paire.Value))
+                        if (k != null)
+                            foreach (var n in k.GetSubKeyNames()) { int i = n.IndexOf('_'); res.Add(AppsCatalogue.PrefixeAppx + (i > 0 ? n.Substring(0, i) : n)); }
+                }
+                catch (Exception exc) { TraceAppli.Erreur("installation : lecture des paquets du Store", exc); }
             return res;
         }
     }
@@ -319,6 +347,10 @@ namespace GamingTweaker.Lists
         {
             if (a.Installe != null && a.Installe.Count > 0
                 && noms.Any(n => n != null && a.Installe.Any(p => !string.IsNullOrEmpty(p) && n.StartsWith(p, StringComparison.OrdinalIgnoreCase))))
+                return true;
+            if (a.Appx != null && a.Appx.Count > 0
+                && noms.Any(n => n != null && n.StartsWith(PrefixeAppx, StringComparison.OrdinalIgnoreCase)
+                                && a.Appx.Any(x => !string.IsNullOrWhiteSpace(x) && n.IndexOf(x, PrefixeAppx.Length, StringComparison.OrdinalIgnoreCase) >= 0)))
                 return true;
             if (a.Fichiers == null || a.Fichiers.Count == 0) return false;
             var existe = fichierExiste ?? FichierPresent;
