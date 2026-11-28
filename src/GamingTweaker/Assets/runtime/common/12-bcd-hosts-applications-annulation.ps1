@@ -201,7 +201,7 @@ function Restore-GTEntry($E) {
         'nvdrs' {
             $id = ConvertFrom-GTNvId ([string]$E.target)
             Initialize-GTNvDrs
-            if ($E.existed) { [GTNative.NvDrs]::Ecrire($id, [uint32][long]$E.before) } else { [GTNative.NvDrs]::Retirer($id) }
+            if ($E.existed) { $null = [GTNative.NvDrs]::Ecrire($id, [uint32][long]$E.before) } else { [GTNative.NvDrs]::Retirer($id) }
         }
         'quarantine' {
             if ((Test-Path -LiteralPath $E.before) -and -not (Test-Path -LiteralPath $E.after)) { return }  # deja restaure
