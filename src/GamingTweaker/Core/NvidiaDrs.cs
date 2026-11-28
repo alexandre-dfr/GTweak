@@ -170,7 +170,9 @@ namespace GamingTweaker.Core
                 Marshal.WriteInt32(b, 4100, unchecked((int)id));
                 Marshal.WriteInt32(b, 4104, 0);
                 Marshal.WriteInt32(b, 8220, unchecked((int)valeur));
-                Ok(F<FSet>(0x577DD202)(h, profil, b), "DRS_SetSetting");
+                int s = F<FSet>(0x577DD202)(h, profil, b);
+                if (s == NotFound) throw new InvalidOperationException("réglage inconnu de ce pilote NVIDIA (0x" + id.ToString("X8") + ")");
+                Ok(s, "DRS_SetSetting");
                 Ok(F<FSession>(0xFCBC7E14)(h), "DRS_SaveSettings");
             }
             finally { Marshal.FreeHGlobal(b); Fermer(h); }

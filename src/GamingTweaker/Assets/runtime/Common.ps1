@@ -462,11 +462,46 @@ function Set-TweakHibernate {
 
 # ---- Gestion d'alimentation des peripheriques (MSPower_DeviceEnable) ---------------
 
-# Enumeration WMI mise en cache par processus ; videe apres chaque modification (Set-GTDevicePower).
+# Enumeration de toute la classe WMI. Remplacee dans les tests.
+function Get-GTPowerDevicesWmi {
+    return @(Get-CimInstance -Namespace 'root\wmi' -ClassName 'MSPower_DeviceEnable' -ErrorAction Stop |
+        ForEach-Object { [pscustomobject]@{ InstanceName = [string]$_.InstanceName; Enable = [bool]$_.Enable } })
+}
+
+# Une seule instance, lue par sa cle (GetInstance) : ne passe pas par l'enumeration de la classe.
+function Get-GTPowerInstance([string]$InstanceName) {
+    $k = New-CimInstance -Namespace 'root\wmi' -ClassName 'MSPower_DeviceEnable' -Key 'InstanceName' -Property @{ InstanceName = $InstanceName } -ClientOnly
+    return (Get-CimInstance -InputObject $k -ErrorAction Stop)
+}
+
+# Identifiants PnP des cartes reseau physiques.
+function Get-GTPhysicalNicIds {
+    return @(Get-CimInstance -ClassName 'Win32_NetworkAdapter' -Filter 'PhysicalAdapter=True' -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.PNPDeviceID } | Where-Object { $_ })
+}
+
+# Candidats du repli : peripheriques USB presents et cartes reseau physiques.
+function Get-GTPowerCandidateIds {
+    $ids = @(Get-CimInstance -ClassName 'Win32_PnPEntity' -Filter "PNPDeviceID LIKE 'USB\\%'" -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.PNPDeviceID })
+    $ids += @(Get-GTPhysicalNicIds)
+    return @($ids | Where-Object { $_ } | Select-Object -Unique)
+}
+
+# Peripheriques a gestion d'alimentation, mis en cache par processus ; cache vide apres chaque modification (Set-GTDevicePower).
+# Un seul pilote qui renvoie une instance defectueuse fait echouer l'enumeration entiere (« Objet non valide ») : chaque peripherique
+# candidat est alors lu par sa cle (identifiant PnP + « _0 »), et ceux qui ne repondent pas sont ignores.
 function Get-GTPowerDevices {
     if ($null -eq $script:GT_PowerDevicesCache) {
-        $script:GT_PowerDevicesCache = @(Get-CimInstance -Namespace 'root\wmi' -ClassName 'MSPower_DeviceEnable' -ErrorAction Stop |
-            ForEach-Object { [pscustomobject]@{ InstanceName = [string]$_.InstanceName; Enable = [bool]$_.Enable } })
+        try { $script:GT_PowerDevicesCache = @(Get-GTPowerDevicesWmi) }
+        catch {
+            $list = @()
+            foreach ($id in @(Get-GTPowerCandidateIds)) {
+                try {
+                    $i = Get-GTPowerInstance ($id + '_0')
+                    if ($i) { $list += [pscustomobject]@{ InstanceName = [string]$i.InstanceName; Enable = [bool]$i.Enable } }
+                } catch { }
+            }
+            $script:GT_PowerDevicesCache = $list
+        }
     }
     return $script:GT_PowerDevicesCache
 }
@@ -489,15 +524,15 @@ function Select-GTInstancesByPnpIds([string[]]$InstanceNames, [string[]]$PnpIds)
 function Get-GTDevicePowerTargets([ValidateSet('Usb', 'Nic')][string]$Kind) {
     $names = @(Get-GTPowerDevices | ForEach-Object { $_.InstanceName })
     if ($Kind -eq 'Usb') { return @(Select-GTUsbInstances $names) }
-    $ids = @(Get-CimInstance -ClassName 'Win32_NetworkAdapter' -Filter 'PhysicalAdapter=True' | ForEach-Object { [string]$_.PNPDeviceID } | Where-Object { $_ })
-    return @(Select-GTInstancesByPnpIds $names $ids)
+    return @(Select-GTInstancesByPnpIds $names @(Get-GTPhysicalNicIds))
 }
 
 function Set-GTDevicePower([string]$InstanceName, [bool]$Enabled) {
-    $inst = Get-CimInstance -Namespace 'root\wmi' -ClassName 'MSPower_DeviceEnable' | Where-Object { $_.InstanceName -eq $InstanceName } | Select-Object -First 1
+    $inst = $null
+    try { $inst = Get-GTPowerInstance $InstanceName } catch { }
     if (-not $inst) { throw ('Périphérique ' + $InstanceName + ' introuvable.') }
     $inst.Enable = $Enabled
-    Set-CimInstance -InputObject $inst
+    Set-CimInstance -InputObject $inst -ErrorAction Stop
     $script:GT_PowerDevicesCache = $null
 }
 
@@ -511,22 +546,26 @@ function Set-TweakDevicePower {
 }
 
 # Tous les peripheriques USB (-Kind Usb) ou toutes les cartes reseau physiques (-Kind Nic). Renvoie $false si aucun n'existe.
-# Un peripherique en erreur n'empeche pas les suivants ; l'option echoue a la fin avec la liste des erreurs.
+# Un peripherique en erreur n'empeche pas les suivants. Si certains ont ete regles, ceux dont le pilote refuse sont cites dans une note ;
+# l'option n'echoue que si aucun n'a pu l'etre.
 function Set-TweakDevicePowerKind {
     param([Parameter(Mandatory)][ValidateSet('Usb', 'Nic')][string]$Kind, [Parameter(Mandatory)][bool]$Enabled)
     $targets = @(Get-GTDevicePowerTargets $Kind)
     if ($targets.Count -eq 0) { return $false }
     $state = @{}; foreach ($d in (Get-GTPowerDevices)) { $state[$d.InstanceName] = $d.Enable }
-    $errors = @()
+    $errors = @(); $done = 0
     foreach ($t in $targets) {
-        if ($state[$t] -eq $Enabled) { continue }
-        try { Set-TweakDevicePower -InstanceName $t -Enabled $Enabled }
+        if ($state[$t] -eq $Enabled) { $done++; continue }
+        try { Set-TweakDevicePower -InstanceName $t -Enabled $Enabled; $done++ }
         catch {
             # Peripherique debranche en cours d'execution : ignore (le marqueur de skip ne doit pas devenir un echec).
             if (-not ([string]$_.Exception.Message).StartsWith('GTSKIP:')) { $errors += ($t + ' : ' + $_.Exception.Message) }
         }
     }
-    if ($errors.Count -gt 0) { throw ($errors -join ' ; ') }
+    if ($errors.Count -gt 0) {
+        if ($done -eq 0) { throw ($errors -join ' ; ') }
+        Set-GTItemNote ($done.ToString() + ' périphérique(s) réglé(s) ; ' + $errors.Count + ' refusé(s) par leur pilote, inchangé(s) : ' + ($errors -join ' ; '))
+    }
     return $true
 }
 
@@ -2131,6 +2170,7 @@ namespace GTNative
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int FGet(IntPtr session, IntPtr profile, uint id, IntPtr setting);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int FSet(IntPtr session, IntPtr profile, IntPtr setting);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int FDelete(IntPtr session, IntPtr profile, uint id);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int FEnumIds([Out] uint[] ids, ref uint count);
 
         public const int NotFound = -160;
         private const int Size = 12320;
@@ -2188,18 +2228,33 @@ namespace GTNative
             finally { Marshal.FreeHGlobal(b); Fermer(h); }
         }
 
-        public static void Ecrire(uint id, uint valeur)
+        /// <summary>Faux si le pilote ne connait pas ce reglage (NVAPI_SETTING_NOT_FOUND, -160) : rien n'est ecrit.</summary>
+        public static bool Ecrire(uint id, uint valeur)
         {
             IntPtr profil; IntPtr h = Ouvrir(out profil); IntPtr b = Tampon();
             try
             {
-                Marshal.WriteInt32(b, 4100, (int)id);
+                Marshal.WriteInt32(b, 4100, unchecked((int)id));
                 Marshal.WriteInt32(b, 4104, 0);
                 Marshal.WriteInt32(b, 8220, unchecked((int)valeur));
-                Ok(F<FSet>(0x577DD202)(h, profil, b), "DRS_SetSetting");
+                int s = F<FSet>(0x577DD202)(h, profil, b);
+                if (s == NotFound) return false;
+                Ok(s, "DRS_SetSetting");
                 Ok(F<FSession>(0xFCBC7E14)(h), "DRS_SaveSettings");
+                return true;
             }
             finally { Marshal.FreeHGlobal(b); Fermer(h); }
+        }
+
+        /// <summary>Identifiants des reglages connus de ce pilote (NvAPI_DRS_EnumAvailableSettingIds).</summary>
+        public static uint[] Connus()
+        {
+            Ok(F<FInit>(0x0150E828)(), "Initialize");
+            uint n = 16384; uint[] ids = new uint[n];
+            Ok(F<FEnumIds>(0xF020614A)(ids, ref n), "DRS_EnumAvailableSettingIds");
+            if (n > ids.Length) n = (uint)ids.Length;
+            uint[] r = new uint[n]; Array.Copy(ids, r, (int)n);
+            return r;
         }
 
         /// <summary>Retire le reglage du profil global (le pilote reprend sa valeur par defaut).</summary>
@@ -2237,14 +2292,37 @@ function Get-GTNvSetting([uint32]$Id) {
     return @{ Existed = ($r[0] -eq 1); Value = $v }
 }
 
+# Vrai si le pilote connait le reglage. Liste lue une fois par processus ; illisible (ancien pilote) : tout est suppose connu.
+function Test-GTNvKnown([uint32]$Id) {
+    if ($null -eq $script:GT_NvKnown) {
+        try { $script:GT_NvKnown = @([GTNative.NvDrs]::Connus()) } catch { $script:GT_NvKnown = @() }
+    }
+    if (@($script:GT_NvKnown).Count -eq 0) { return $true }
+    return (@($script:GT_NvKnown) -contains $Id)
+}
+
 # Ecrit un reglage du profil global apres l'avoir journalise. Rien n'est ecrit ni journalise s'il y est deja defini a cette valeur.
+# Reglage inconnu de ce pilote (retire d'une version recente, par exemple) : ignore et retenu dans $script:GT_NvUnsupported
+# (Complete-GTNvOption le signale) au lieu de faire echouer l'option sur NVAPI_SETTING_NOT_FOUND (-160).
 function Set-TweakNvSetting {
     param([Parameter(Mandatory)][uint32]$Id, [Parameter(Mandatory)][uint32]$Value)
     $cur = Get-GTNvSetting $Id
     if ($cur.Existed -and $cur.Value -eq $Value) { return }
+    if ($null -eq $cur.Value -and -not (Test-GTNvKnown $Id)) { $script:GT_NvUnsupported = @($script:GT_NvUnsupported) + $Id; return }
     $before = $null; if ($cur.Existed) { $before = [long]$cur.Value }
     Write-GTJournal 'nvdrs' (Format-GTNvId $Id) ([bool]$cur.Existed) $before ([long]$Value)
-    [GTNative.NvDrs]::Ecrire($Id, $Value)
+    if (-not [GTNative.NvDrs]::Ecrire($Id, $Value)) { $script:GT_NvUnsupported = @($script:GT_NvUnsupported) + $Id }
+}
+
+# Fin d'un script d'application NVIDIA de $Total reglages : rien d'ecrit car tout est inconnu du pilote -> ignoree ;
+# une partie inconnue -> note. Remet la liste a zero pour l'option suivante.
+function Complete-GTNvOption([int]$Total) {
+    $u = @(@($script:GT_NvUnsupported) | Where-Object { $null -ne $_ } | Select-Object -Unique)
+    $script:GT_NvUnsupported = @()
+    if ($u.Count -eq 0) { return }
+    $ids = (@($u | ForEach-Object { Format-GTNvId $_ }) -join ', ')
+    if ($u.Count -ge $Total) { Skip-GTItem ('Réglage(s) ' + $ids + ' inconnu(s) de ce pilote NVIDIA : rien n''a changé.') }
+    Set-GTItemNote ('Réglage(s) ' + $ids + ' inconnu(s) de ce pilote NVIDIA : ignoré(s), les autres sont appliqués.')
 }
 
 # Annulation sans journal (« Tout restaurer ») : reglages retires du profil global, valeurs par defaut du pilote.
@@ -2254,11 +2332,16 @@ function Reset-GTNvSettings([uint32[]]$Ids) {
 }
 
 # 'Applied' si chaque reglage a la valeur voulue. $Pairs : @(@(id, valeur), ...).
+# Un reglage sans valeur et inconnu du pilote n'est pas exige ; aucun reglage verifiable : 'NotApplied'.
 function Get-GTNvState([object[]]$Pairs) {
+    $verifies = 0
     foreach ($p in $Pairs) {
         $c = Get-GTNvSetting ([uint32]$p[0])
+        if ($null -eq $c.Value -and -not (Test-GTNvKnown ([uint32]$p[0]))) { continue }
         if ($null -eq $c.Value -or $c.Value -ne [uint32]$p[1]) { return 'NotApplied' }
+        $verifies++
     }
+    if ($verifies -eq 0) { return 'NotApplied' }
     return 'Applied'
 }
 
