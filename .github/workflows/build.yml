@@ -49,6 +49,11 @@ jobs:
       - name: Style des fichiers (UTF-8 sans BOM, espaces, dernière ligne, JSON)
         run: python -I tools/style.py
 
+      # Analyse statique des scripts PowerShell : règles bloquantes de tools/PSScriptAnalyzerSettings.psd1, autres règles dans le résumé.
+      - name: Analyse PowerShell (PSScriptAnalyzer)
+        shell: pwsh
+        run: ./tools/analyse-ps.ps1 -Resume $env:GITHUB_STEP_SUMMARY
+
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '8.0.x'

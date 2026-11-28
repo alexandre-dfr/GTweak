@@ -64,3 +64,22 @@ Le contrôle final comparait la valeur actuelle à la valeur « avant » de **ch
 ### 8. CI
 
 Actions épinglées par SHA de commit, permissions en lecture seule par défaut (écriture limitée aux jobs qui publient), jeton retiré de `.git/config` pendant la compilation et les tests (`persist-credentials: false`). Le job de build garde l'écriture : le quota d'artefacts du compte est épuisé, l'exe ne peut pas passer à un job de publication séparé.
+
+## Suite du 28 novembre 2026 : menu Installation
+
+### 9. Modèle de confiance des installations (documenté)
+
+Deux voies, essayées dans cet ordre, avec des garanties différentes :
+
+- **winget** (`--exact --source winget` ou `--source msstore`) : winget télécharge l'installateur indiqué par le manifeste du dépôt communautaire `winget-pkgs` (ou par le Microsoft Store) et vérifie son **empreinte SHA-256** contre ce manifeste. GamingTweaker ne vérifie pas en plus le signataire Authenticode. La confiance repose donc sur la revue des manifestes par Microsoft et les mainteneurs de `winget-pkgs` : un manifeste malveillant accepté dans ce dépôt serait installé. Seuls les identifiants du catalogue intégré (`applis-list.json`, avec `--exact`) peuvent être demandés ; un profil ne contient que des clés de ce catalogue.
+- **Téléchargement direct** (winget absent ou en échec) : https uniquement, **y compris à chaque redirection** (suivies à la main, 5 au plus ; `HttpWebRequest` de .NET Framework suivait sinon une redirection vers http), taille et durée bornées, dossier réservé aux administrateurs, fichier verrouillé de la vérification au lancement, **signature Authenticode valide et délivrée exactement à l'un des éditeurs attendus** (CN ou O), sinon le fichier est supprimé sans être lancé.
+
+Protocoles TLS : ceux de Windows (`SystemDefault`, TLS 1.2 et TLS 1.3 sur Windows 11) ; l'ancien `SecurityProtocol = Tls12` excluait TLS 1.3.
+
+### 10. Installateur bloqué (corrigé)
+
+Un installateur (direct ou lancé par winget) qui ne se terminait pas, par exemple sur une fenêtre cachée, bloquait toute la catégorie jusqu'à la limite de l'option. Chacun est désormais borné à 15 min, puis arrêté avec ses processus enfants (`taskkill /T`), et l'application suivante est installée.
+
+### 11. Analyse statique des scripts
+
+La CI lance PSScriptAnalyzer (version épinglée) sur les fonctions communes, les scripts du catalogue et les outils : les règles de `tools/PSScriptAnalyzerSettings.psd1` (exécution de texte, secrets en clair, opérateurs trompeurs…) bloquent le build ; les autres sont décomptées dans le résumé.
