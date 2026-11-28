@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -11,9 +12,12 @@ namespace GamingTweaker.Tests.Helpers
     {
         public static string Racine() => Path.GetDirectoryName(Path.GetDirectoryName(Couverture.Chemin()));
 
-        public static string CommonPath() => Path.Combine(Racine(), "src", "GamingTweaker", "Assets", "runtime", "Common.ps1");
+        /// <summary>Dossier des fonctions communes, découpées par thème (assemblées dans l'ordre des noms, comme ScriptBuilder).</summary>
+        public static string CommonDir() => Path.Combine(Racine(), "src", "GamingTweaker", "Assets", "runtime", "common");
 
-        public static string CommonText() => File.ReadAllText(CommonPath(), Encoding.UTF8);
+        public static string CommonText() =>
+            string.Concat(Directory.GetFiles(CommonDir(), "*.ps1").OrderBy(f => Path.GetFileName(f), StringComparer.Ordinal)
+                                   .Select(f => File.ReadAllText(f, Encoding.UTF8) + "\r\n"));
 
         /// <summary>Lignes écrites sur la sortie standard ; échoue si le processus renvoie une erreur.</summary>
         public static List<string> Eval(string snippet)

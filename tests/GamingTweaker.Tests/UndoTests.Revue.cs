@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using GamingTweaker.Core;
+using GamingTweaker.Tests.Helpers;
 using Microsoft.Win32;
 using Xunit;
 
@@ -138,7 +139,7 @@ namespace GamingTweaker.Tests
         [Fact]
         public async Task Entree_sans_option_courante_refusee()
         {
-            var common = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "..", "src", "GamingTweaker", "Assets", "runtime", "Common.ps1"));
+            var common = PsCommon.CommonText();
             var apply = "$GT_JournalPath = '" + Jrn + "'\r\n" + common +
                         "\r\ntry { Set-TweakRegistry -Path " + RegPath + " -Name X -Type DWord -Value 1; Write-Output 'R=pas-d-erreur' } catch { Write-Output 'R=erreur' }";
             var log = new List<string>();

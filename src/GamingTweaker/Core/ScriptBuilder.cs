@@ -87,14 +87,21 @@ namespace GamingTweaker.Core
             return sb.Append('\'').ToString();
         }
 
-        private static string ReadCommon()
+        /// <summary>Préfixe des ressources des fonctions communes (Assets/runtime/common/NN-theme.ps1).</summary>
+        public const string PrefixeCommun = "runtime/common/";
+
+        /// <summary>Fonctions communes : les fichiers runtime/common/*.ps1, dans l'ordre de leurs noms, en un seul texte.</summary>
+        public static string ReadCommon()
         {
             var asm = typeof(ScriptBuilder).Assembly;
-            using (var st = asm.GetManifestResourceStream("runtime/Common.ps1"))
-            {
-                if (st == null) throw new InvalidOperationException("Ressource runtime/Common.ps1 introuvable.");
-                using (var r = new StreamReader(st, Encoding.UTF8)) return r.ReadToEnd();
-            }
+            var noms = asm.GetManifestResourceNames().Where(n => n.StartsWith(PrefixeCommun, StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            if (noms.Count == 0) throw new InvalidOperationException("Ressources " + PrefixeCommun + "*.ps1 introuvables.");
+            var sb = new StringBuilder();
+            foreach (var n in noms)
+                using (var st = asm.GetManifestResourceStream(n))
+                using (var r = new StreamReader(st, Encoding.UTF8))
+                    sb.Append(r.ReadToEnd()).Append("\r\n");
+            return sb.ToString();
         }
     }
 }
