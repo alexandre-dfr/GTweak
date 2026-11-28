@@ -93,9 +93,9 @@ namespace GamingTweaker.Tests
         public void Une_application_du_store_est_reconnue_par_le_nom_de_son_paquet()
         {
             var xbox = Apps.Single(a => a.Id == "xbox");
-            Assert.True(AppsCatalogue.EstInstallee(xbox, new[] { "appx:Microsoft.GamingApp" }, _ => false));
-            Assert.False(AppsCatalogue.EstInstallee(xbox, new[] { "Microsoft.GamingApp" }, _ => false));   // un DisplayName n'est pas un paquet
-            Assert.False(AppsCatalogue.EstInstallee(xbox, new[] { "appx:Microsoft.XboxGameOverlay" }, _ => false));
+            Assert.True(AppsProvider.EstInstallee(xbox, new[] { "appx:Microsoft.GamingApp" }, _ => false));
+            Assert.False(AppsProvider.EstInstallee(xbox, new[] { "Microsoft.GamingApp" }, _ => false));   // un DisplayName n'est pas un paquet
+            Assert.False(AppsProvider.EstInstallee(xbox, new[] { "appx:Microsoft.XboxGameOverlay" }, _ => false));
         }
 
         [Fact] public void Le_json_compact_tient_sur_une_ligne()

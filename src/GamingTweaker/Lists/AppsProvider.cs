@@ -349,8 +349,8 @@ namespace GamingTweaker.Lists
                 && noms.Any(n => n != null && a.Installe.Any(p => !string.IsNullOrEmpty(p) && n.StartsWith(p, StringComparison.OrdinalIgnoreCase))))
                 return true;
             if (a.Appx != null && a.Appx.Count > 0
-                && noms.Any(n => n != null && n.StartsWith(PrefixeAppx, StringComparison.OrdinalIgnoreCase)
-                                && a.Appx.Any(x => !string.IsNullOrWhiteSpace(x) && n.IndexOf(x, PrefixeAppx.Length, StringComparison.OrdinalIgnoreCase) >= 0)))
+                && noms.Any(n => n != null && n.StartsWith(AppsCatalogue.PrefixeAppx, StringComparison.OrdinalIgnoreCase)
+                                && a.Appx.Any(x => !string.IsNullOrWhiteSpace(x) && n.IndexOf(x, AppsCatalogue.PrefixeAppx.Length, StringComparison.OrdinalIgnoreCase) >= 0)))
                 return true;
             if (a.Fichiers == null || a.Fichiers.Count == 0) return false;
             var existe = fichierExiste ?? FichierPresent;
