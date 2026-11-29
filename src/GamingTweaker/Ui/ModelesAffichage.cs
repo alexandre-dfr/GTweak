@@ -68,6 +68,8 @@ namespace GamingTweaker.Ui
         public string Risque { get; set; }
         public string Reversibilite { get; set; }
         public string Redemarrage { get; set; }
+        /// <summary>Réversible et déjà en place d'après la détection : l'exécution la notera « déjà appliquée » sans la relancer.</summary>
+        public bool DejaEnPlace { get; set; }
         /// <summary>Estimation de taille ; « — » tant qu'elle n'est pas connue ou si l'option n'en a pas.</summary>
         public string Taille { get { return taille; } set { Set(ref taille, value); } }
     }

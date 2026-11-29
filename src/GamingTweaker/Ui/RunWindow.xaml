@@ -15,8 +15,16 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <TextBlock x:Name="Etat" FontSize="22" FontWeight="SemiBold" Text="Exécution en cours…"/>
-        <ProgressBar x:Name="Barre" Grid.Row="1" Height="4" Margin="0,12,0,14" IsIndeterminate="True" BorderThickness="0"
-                     Background="{DynamicResource PanelHoverBrush}" Foreground="{DynamicResource AccentBrush}"/>
+        <!-- Progression : indéterminée jusqu'au démarrage du script (point de restauration, détection), puis « Option 3 sur 12 ». -->
+        <StackPanel Grid.Row="1" Margin="0,12,0,14">
+            <ProgressBar x:Name="Barre" Height="4" IsIndeterminate="True" BorderThickness="0" Minimum="0" Maximum="1"
+                         AutomationProperties.Name="Progression de l'exécution"
+                         Background="{DynamicResource PanelHoverBrush}" Foreground="{DynamicResource AccentBrush}"/>
+            <DockPanel Margin="0,8,0,0">
+                <TextBlock x:Name="Duree" DockPanel.Dock="Right" Margin="16,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBlock x:Name="EnCours" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
+            </DockPanel>
+        </StackPanel>
         <Grid Grid.Row="2">
             <!-- Pendant l'exécution : journal en direct. À la fin : résumé en quelques lignes, journal derrière « Journal détaillé ». -->
             <TextBox x:Name="Journal" AutomationProperties.Name="Journal de l'exécution" IsReadOnly="True" FontFamily="Consolas" FontSize="13" AcceptsReturn="True" TextWrapping="Wrap"
@@ -50,6 +58,8 @@
             <Button x:Name="Dossier" DockPanel.Dock="Left" Content="Ouvrir le dossier de la session" Visibility="Collapsed" Click="Dossier_Click"/>
             <Button x:Name="BasculerJournal" DockPanel.Dock="Left" Content="Journal détaillé" Margin="8,0,0,0" Visibility="Collapsed" Click="BasculerJournal_Click"/>
             <Button x:Name="Fermer" DockPanel.Dock="Right" Content="Fermer" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" IsDefault="True" Click="Fermer_Click"/>
+            <!-- Seulement si une option appliquée le demande ; jamais sans confirmation. -->
+            <Button x:Name="Redemarrer" DockPanel.Dock="Right" Content="Redémarrer maintenant" Margin="0,0,8,0" Visibility="Collapsed" Click="Redemarrer_Click"/>
             <Button x:Name="Annuler" DockPanel.Dock="Right" Content="Annuler l'exécution" Click="Annuler_Click"/>
         </DockPanel>
     </Grid>
