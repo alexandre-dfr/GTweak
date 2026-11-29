@@ -79,7 +79,7 @@ namespace GamingTweaker.Ui
             {
                 var appliquees = LireDernieresApplications();
                 d = appliquees.Count == 0 ? new List<OptionViewModel>()
-                  : Options.Where(o => appliquees.Contains(o.Id) && o.Etat == EtatNonApplique).ToList();
+                  : Options.Where(o => !o.Ponctuel && appliquees.Contains(o.Id) && o.Etat == EtatNonApplique).ToList();
             }
             if (d.Select(o => o.Id).SequenceEqual(derives.Select(o => o.Id))) return;
             derives = d;

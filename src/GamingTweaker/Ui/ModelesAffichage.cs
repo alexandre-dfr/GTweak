@@ -31,7 +31,16 @@ namespace GamingTweaker.Ui
         public string Menu { get; set; }
         public int Appliquees { get; set; }
         public int Total { get; set; }
-        public string Texte { get { return Appliquees + " / " + Total + " déjà appliquée" + (Appliquees > 1 ? "s" : ""); } }
+        /// <summary>Vrai pour un menu d'actions ponctuelles (Nettoyage) : compte ce qui a été fait depuis le démarrage, hors total des réglages.</summary>
+        public bool Ponctuel { get; set; }
+        public string Texte
+        {
+            get
+            {
+                return Ponctuel ? Appliquees + " / " + Total + " faite" + (Appliquees > 1 ? "s" : "") + " depuis le démarrage"
+                                : Appliquees + " / " + Total + " déjà appliquée" + (Appliquees > 1 ? "s" : "");
+            }
+        }
         public double Proportion { get { return Total == 0 ? 0 : (double)Appliquees / Total; } }
     }
 

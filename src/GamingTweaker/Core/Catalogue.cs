@@ -38,6 +38,13 @@ namespace GamingTweaker.Core
         [JsonProperty("liste")] public string Liste { get; set; }
         [JsonProperty("compatibilite")] public CompatRule Compatibilite { get; set; } = new CompatRule();
 
+        /// <summary>
+        /// Action ponctuelle (nettoyage, installation de mises à jour) et non réglage permanent : son effet ne « reste » pas en place.
+        /// Son état n'est jamais « Déjà appliqué » : elle est « Faite depuis le démarrage » si elle a été lancée depuis le dernier démarrage
+        /// du PC, sinon « À faire ». Elle n'entre ni dans le compte des réglages en place ni dans l'alerte des réglages rétablis.
+        /// </summary>
+        [JsonIgnore] public bool Ponctuel { get { return Menu == "Nettoyage" || (Menu == "Mises à jour" && !Reversible); } }
+
         [JsonIgnore] public string Detect { get; set; }
         [JsonIgnore] public string Apply { get; set; }
         [JsonIgnore] public string Revert { get; set; }

@@ -152,10 +152,37 @@
                                 <TextBlock x:Name="etat" Text="{Binding Etat}" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
+                        <!-- Conséquences en un coup d'œil : redémarrage nécessaire, effet sans annulation -->
+                        <Border Style="{StaticResource Badge}" Margin="8,0,0,0" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                                Visibility="{Binding Redemarrage, Converter={StaticResource BoolVis}}" ToolTip="Le changement prend effet après un redémarrage du PC (l'application ne redémarre jamais le PC elle-même)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE777;" FontFamily="{StaticResource PoliceIcones}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                <TextBlock Text="Redémarrage" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Badge}" Margin="8,0,0,0" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                                Visibility="{Binding AfficherDefinitif, Converter={StaticResource BoolVis}}" ToolTip="Cette option ne peut pas être annulée depuis l'Historique">
+                            <TextBlock Text="Non annulable" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{Binding DernierPassage}" Margin="10,0,0,0" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <TextBlock Text="{Binding Description}" Margin="0,4,0,0" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding DescriptionAffichee}" Margin="0,4,0,0" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                               ToolTip="{Binding Description}" ToolTipService.ShowDuration="60000"/>
                 </StackPanel>
             </CheckBox>
+            <!-- La description complète n'est affichée qu'à la demande : la liste reste lisible -->
+            <Button Content="{Binding TexteDetails}" Command="{Binding BasculerDetailsCommand}" Margin="26,2,0,0" HorizontalAlignment="Left" Cursor="Hand"
+                    Visibility="{Binding ADetails, Converter={StaticResource BoolVis}}" AutomationProperties.Name="{Binding TexteDetails}">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock x:Name="t" Text="{TemplateBinding Content}" FontSize="12" Foreground="{DynamicResource AccentBrush}" Background="Transparent"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="TextDecorations" Value="Underline"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="t" Property="TextDecorations" Value="Underline"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
             <!-- Choix des éléments (options à liste) -->
             <StackPanel Margin="26,6,0,0" Visibility="{Binding ALaListe, Converter={StaticResource BoolVis}}">
                 <Button Content="{Binding Liste.Resume}" Command="{Binding BasculerListeCommand}" HorizontalAlignment="Left" Cursor="Hand"
@@ -229,6 +256,21 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Etat}" Value="Inconnu">
                     <Setter TargetName="point" Property="Fill" Value="{DynamicResource AvanceFg}"/>
+                </DataTrigger>
+                <!-- Actions ponctuelles (nettoyage, mises à jour) : faites depuis le démarrage du PC, ou à faire -->
+                <DataTrigger Binding="{Binding Etat}" Value="Fait depuis le démarrage">
+                    <Setter TargetName="etat" Property="Foreground" Value="{DynamicResource SurFg}"/>
+                    <Setter TargetName="etat" Property="FontWeight" Value="SemiBold"/>
+                    <Setter TargetName="point" Property="Fill" Value="{DynamicResource SurFg}"/>
+                    <Setter TargetName="pastille" Property="BorderBrush" Value="{DynamicResource SurFg}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Etat}" Value="Rien à faire">
+                    <Setter TargetName="point" Property="Fill" Value="{DynamicResource SurFg}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Etat}" Value="À faire">
+                    <Setter TargetName="etat" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                    <Setter TargetName="point" Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                    <Setter TargetName="pastille" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -353,7 +395,7 @@
                     <DockPanel LastChildFill="True">
                         <!-- Avancement du menu : « 12 / 32 appliquées » et barre verte -->
                         <StackPanel DockPanel.Dock="Left" Margin="0,0,16,0" VerticalAlignment="Center" MinWidth="130"
-                                    ToolTip="Options de ce menu déjà appliquées sur ce PC (les options sans objet sur ce PC ne sont pas comptées)">
+                                    ToolTip="Réglages de ce menu déjà appliqués sur ce PC ; pour le nettoyage, ce qui a été fait depuis le dernier démarrage du PC (les options sans objet sur ce PC ne sont pas comptées)">
                             <TextBlock Text="{Binding AvancementMenu}" FontWeight="SemiBold" Foreground="{DynamicResource SurFg}"/>
                             <ProgressBar Value="{Binding ProportionMenu, Mode=OneWay}" Maximum="1" Height="4" Margin="0,3,0,0"
                                          Foreground="{DynamicResource SurFg}" Background="{DynamicResource BorderBrush}" BorderThickness="0"/>
@@ -366,8 +408,8 @@
                             <Button Content="Tout restaurer" Click="ToutRestaurer_Click" IsEnabled="{Binding PeutToutRestaurer}"
                                     ToolTip="Annule toutes les options appliquées par GamingTweaker, dans tous les menus : par le journal, sinon par un retour aux valeurs par défaut de Windows"/>
                         </StackPanel>
-                        <CheckBox Content="Masquer les options déjà appliquées" IsChecked="{Binding MasquerAppliquees, Mode=TwoWay}" VerticalAlignment="Center"
-                                  ToolTip="N'affiche que ce qui reste à faire (une option cochée reste visible)"/>
+                        <CheckBox Content="Masquer ce qui est déjà fait" IsChecked="{Binding MasquerAppliquees, Mode=TwoWay}" VerticalAlignment="Center"
+                                  ToolTip="N'affiche que ce qui reste à faire : réglages déjà appliqués et nettoyages faits depuis le démarrage masqués (une option cochée reste visible)"/>
                     </DockPanel>
                 </Border>
 

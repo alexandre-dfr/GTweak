@@ -214,6 +214,9 @@ namespace GamingTweaker.Core
 
             var okIds = report.Items.Where(i => i.Status == OutcomeStatus.Ok).Select(i => i.Id);
             SaveLastApplied(req.Paths.MachineDir, lastApplied.Union(okIds).OrderBy(x => x, StringComparer.Ordinal));
+            // Actions ponctuelles (nettoyage, mises à jour) : date du passage, pour « Fait depuis le démarrage » / « À faire ».
+            var ponctuelles = new HashSet<string>(selected.Where(i => i.Ponctuel).Select(i => i.Id), StringComparer.Ordinal);
+            DerniersPassages.Noter(req.Paths.MachineDir, okIds.Where(ponctuelles.Contains), DateTime.Now);
             try { WriteReports(report, selected, debut); }
             catch (Exception ex) { report.Avertissements.Add("Rapport non écrit : " + ex.Message); }
             TraceAppli.Ecrire("session " + Path.GetFileName(report.SessionDir) + " terminée : code " + report.ExitCode + ", "
