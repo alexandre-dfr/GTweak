@@ -495,6 +495,40 @@ namespace GamingTweaker.Tests
             Assert.Equal("True", r);
         }
 
+        [Fact]
+        public void Une_enumeration_wmi_en_echec_se_replie_sur_la_lecture_de_chaque_peripherique()
+        {
+            // « Objet non valide » : un seul pilote défaillant fait échouer l'énumération de MSPower_DeviceEnable.
+            var r = Un("function Get-GTPowerDevicesWmi { throw 'Objet non valide' }\n"
+                     + "function Get-GTPowerCandidateIds { return @('USB\\A', 'USB\\B', 'PCI\\NIC') }\n"
+                     + "function Get-GTPowerInstance([string]$InstanceName) { if ($InstanceName -eq 'USB\\B_0') { throw 'Objet non valide' }; return [pscustomobject]@{ InstanceName = $InstanceName; Enable = $true } }\n"
+                     + "Write-Output ((@(Get-GTPowerDevices) | ForEach-Object { $_.InstanceName }) -join ',')");
+            Assert.Equal("USB\\A_0,PCI\\NIC_0", r);
+        }
+
+        [Fact]
+        public void Un_peripherique_refuse_par_son_pilote_n_empeche_pas_les_autres_et_est_note()
+        {
+            var r = Un("function Write-GTJournal { }\n"
+                     + "function Get-GTDevicePowerTargets { return @('A_0', 'B_0') }\n"
+                     + "function Get-GTPowerDevices { return @([pscustomobject]@{ InstanceName = 'A_0'; Enable = $true }, [pscustomobject]@{ InstanceName = 'B_0'; Enable = $true }) }\n"
+                     + "function Set-GTDevicePower([string]$InstanceName, [bool]$Enabled) { if ($InstanceName -eq 'B_0') { throw 'Objet non valide' } }\n"
+                     + "$ok = Set-TweakDevicePowerKind -Kind Usb -Enabled $false\nWrite-Output ($ok.ToString() + '|' + $script:GT_ItemNote)");
+            Assert.StartsWith("True|1 périphérique(s) réglé(s) ; 1 refusé(s)", r);
+            Assert.Contains("B_0 : Objet non valide", r);
+        }
+
+        [Fact]
+        public void Tous_les_peripheriques_refuses_font_echouer_l_option()
+        {
+            var r = Un("function Write-GTJournal { }\n"
+                     + "function Get-GTDevicePowerTargets { return @('A_0') }\n"
+                     + "function Get-GTPowerDevices { return @([pscustomobject]@{ InstanceName = 'A_0'; Enable = $true }) }\n"
+                     + "function Set-GTDevicePower([string]$InstanceName, [bool]$Enabled) { throw 'Objet non valide' }\n"
+                     + "try { Set-TweakDevicePowerKind -Kind Usb -Enabled $false | Out-Null; Write-Output 'aucune erreur' } catch { Write-Output $_.Exception.Message }");
+            Assert.Equal("A_0 : Objet non valide", r);
+        }
+
         [Theory]
         [InlineData("SecurityHealth", true)] [InlineData("SecurityHealthSystray", true)] [InlineData("Windows Defender", true)]
         [InlineData("WindowsDefender", true)] [InlineData("MSASCuiL", true)] [InlineData("Sophos UI", true)]

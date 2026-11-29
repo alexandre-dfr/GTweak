@@ -182,7 +182,10 @@
     "detail": "Microsoft Store. Retirée par l'option Bloatware « Xbox » si vous la cochez aussi.",
     "winget": "9MV0B5HZVK9Z",
     "source": "msstore",
-    "page": "https://apps.microsoft.com/detail/9MV0B5HZVK9Z"
+    "page": "https://apps.microsoft.com/detail/9MV0B5HZVK9Z",
+    "appx": [
+      "Microsoft.GamingApp"
+    ]
   },
   {
     "id": "amazon",
@@ -292,6 +295,9 @@
     "winget": "9P1TBXR6QDCX",
     "source": "msstore",
     "page": "https://apps.microsoft.com/detail/9P1TBXR6QDCX",
+    "appx": [
+      "NGENUITY"
+    ],
     "marque": "usb:0951"
   },
   {
@@ -443,7 +449,10 @@
     "detail": "Microsoft Store.",
     "winget": "9NKSQGP7F2NH",
     "source": "msstore",
-    "page": "https://apps.microsoft.com/detail/9NKSQGP7F2NH"
+    "page": "https://apps.microsoft.com/detail/9NKSQGP7F2NH",
+    "appx": [
+      "WhatsAppDesktop"
+    ]
   },
   {
     "id": "telegram",

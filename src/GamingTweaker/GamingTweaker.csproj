@@ -66,7 +66,8 @@
     <EmbeddedResource Include="Assets\applis-list.json" LogicalName="applis-list.json" WithCulture="false" />
     <EmbeddedResource Include="Assets\cles-release.txt" LogicalName="cles-release.txt" WithCulture="false" />
     <EmbeddedResource Include="Assets\scripts\*.ps1" LogicalName="scripts/%(Filename)%(Extension)" WithCulture="false" />
-    <EmbeddedResource Include="Assets\runtime\*.ps1" LogicalName="runtime/%(Filename)%(Extension)" WithCulture="false" />
+    <!-- Fonctions communes des scripts, découpées par thème : assemblées dans l'ordre des noms (00-, 10-…) par ScriptBuilder. -->
+    <EmbeddedResource Include="Assets\runtime\common\*.ps1" LogicalName="runtime/common/%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup>

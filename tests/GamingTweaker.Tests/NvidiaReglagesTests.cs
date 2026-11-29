@@ -30,7 +30,10 @@ namespace GTNative {
       if (Defaut.TryGetValue(id, out v)) return new long[] { 0, v };
       return new long[] { 0, -1 };
     }
-    public static void Ecrire(uint id, uint v) { Profil[id] = v; Ecritures++; }
+    public static List<uint> Inconnus = new List<uint>();
+    public static uint[] ListeConnus;
+    public static bool Ecrire(uint id, uint v) { if (Inconnus.Contains(id)) return false; Profil[id] = v; Ecritures++; return true; }
+    public static uint[] Connus() { if (ListeConnus == null) throw new System.InvalidOperationException(""absente""); return ListeConnus; }
     public static void Retirer(uint id) { Profil.Remove(id); }
   }
 }
@@ -99,6 +102,34 @@ namespace GTNative {
             var r = Eval(apply + "\nWrite-Output (& { " + detect + " })\n" + Annuler
                        + "Write-Output ([GTNative.NvDrs]::Profil.Count)\nWrite-Output (& { " + detect + " })");
             Assert.Equal("Applied\n0\nNotApplied", r);
+        }
+
+        [Fact]
+        public void Reglage_inconnu_du_pilote_ignore_et_note_sans_echec()
+        {
+            // NVAPI_SETTING_NOT_FOUND (-160) à l'écriture : les autres réglages sont appliqués, l'option réussit avec une note.
+            var apply = File.ReadAllText(Path.Combine(PsCommon.Racine(), "src", "GamingTweaker", "Assets", "scripts", "opt.nv-latency-ultra.apply.ps1"));
+            var r = Eval("[GTNative.NvDrs]::Inconnus.Add(0x10835000)\n" + apply + "\n"
+                       + "Write-Output ([GTNative.NvDrs]::Profil.Count)\nWrite-Output $script:GT_ItemNote");
+            Assert.StartsWith("2\nRéglage(s) 0x10835000 inconnu(s)", r);
+        }
+
+        [Fact]
+        public void Tous_les_reglages_inconnus_l_option_est_ignoree()
+        {
+            var apply = File.ReadAllText(Path.Combine(PsCommon.Racine(), "src", "GamingTweaker", "Assets", "scripts", "opt.nv-vsync-off.apply.ps1"));
+            var r = Eval("[GTNative.NvDrs]::Inconnus.Add(0x00A879CF)\ntry { " + apply + " } catch { Write-Output $_.Exception.Message }");
+            Assert.StartsWith("GTSKIP:", r);
+        }
+
+        [Fact]
+        public void Reglage_absent_de_la_liste_du_pilote_n_est_ni_ecrit_ni_exige_par_la_detection()
+        {
+            var apply = File.ReadAllText(Path.Combine(PsCommon.Racine(), "src", "GamingTweaker", "Assets", "scripts", "opt.nv-latency-ultra.apply.ps1"));
+            var detect = File.ReadAllText(Path.Combine(PsCommon.Racine(), "src", "GamingTweaker", "Assets", "scripts", "opt.nv-latency-ultra.detect.ps1"));
+            var r = Eval("[GTNative.NvDrs]::ListeConnus = [uint32[]]@(0x0005F543, 0x007BA09E)\n" + apply + "\n"
+                       + "Write-Output ([GTNative.NvDrs]::Profil.ContainsKey(0x10835000))\nWrite-Output (@(Read-GTJournal).Count)\nWrite-Output (& { " + detect + " })");
+            Assert.Equal("False\n2\nApplied", r);
         }
 
         [Fact]

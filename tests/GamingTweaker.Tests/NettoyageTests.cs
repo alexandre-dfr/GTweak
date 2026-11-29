@@ -788,7 +788,7 @@ Write-Output (($old | ForEach-Object { $_.Driver } | Sort-Object) -join ',')");
         [Fact]
         public void Le_parcours_ne_supprime_plus_par_chemin()
         {
-            var common = File.ReadAllText(Path.Combine(PsCommon.Racine(), "src", "GamingTweaker", "Assets", "runtime", "Common.ps1"));
+            var common = PsCommon.CommonText();
             var debut = common.IndexOf("function Invoke-GTWalk", StringComparison.Ordinal);
             var fin = common.IndexOf("function New-GTCleanStats", StringComparison.Ordinal);
             var walk = common.Substring(debut, fin - debut);

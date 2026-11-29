@@ -136,7 +136,7 @@ namespace GamingTweaker.Core
 
         private static async Task<string> HttpGetAsync(string url)
         {
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            Tls.Activer();
             using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
                 return await c.GetStringAsync(url);
         }

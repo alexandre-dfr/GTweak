@@ -112,6 +112,7 @@ namespace GamingTweaker.Core
                     rp = restorePoint.TryCreate("GamingTweaker " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
                 if (log != null && rp != null && rp.Created)
                     log.Report("Point de restauration créé (" + DureeTexte(DateTime.UtcNow - debutPoint) + ").");
+                if (rp != null && rp.Created && !string.IsNullOrEmpty(rp.Note)) report.Avertissements.Add(rp.Note);
                 if (rp == null || !rp.Created)
                 {
                     var msg = rp == null || string.IsNullOrEmpty(rp.Message) ? "Point de restauration impossible." : rp.Message;
