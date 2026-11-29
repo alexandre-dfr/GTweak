@@ -27,7 +27,7 @@
     "menu": "Bloatware",
     "groupe": "Applications",
     "titre": "Retirer des applications tierces promues",
-    "description": "Retire les applications tierces promues cochées (Spotify, Candy Crush, Duolingo, Shazam, Twitter, Photoshop Express...). Risqué : vous avez pu en installer vous-même. Seules les applications présentes sont listées, rien n'est coché d'office. Réversibilité partielle : l'annulation réinstalle depuis le Microsoft Store quand l'identifiant est connu, sans garantie de retrouver l'état exact ; sinon elle indique l'application à réinstaller à la main.",
+    "description": "Retire les applications tierces promues cochées (WhatsApp, LinkedIn, Adobe Express, Instagram, TikTok, Netflix, Spotify, Candy Crush...). Risqué : vous avez pu en installer vous-même. Seules les applications présentes sont listées, rien n'est coché d'office. Réversibilité partielle : l'annulation réinstalle depuis le Microsoft Store quand l'identifiant est connu, sans garantie de retrouver l'état exact ; sinon elle indique l'application à réinstaller à la main.",
     "risque": "Risque",
     "reversible": true,
     "redemarrage": false,
