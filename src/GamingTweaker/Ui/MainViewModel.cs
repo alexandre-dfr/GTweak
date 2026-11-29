@@ -177,17 +177,24 @@ namespace GamingTweaker.Ui
             EtatMenus.Clear();
             foreach (var m in MenusOptions)
             {
-                var opts = Options.Where(o => o.Menu == m).ToList();
-                if (opts.Count == 0) continue;
-                EtatMenus.Add(new LigneAccueil { Menu = m, Total = opts.Count, Appliquees = opts.Count(o => o.Etat == EtatDejaApplique) });
+                // Les actions ponctuelles (nettoyage, mises à jour) ne sont pas des réglages « en place » : hors du compte.
+                var opts = Options.Where(o => o.Menu == m && !o.Ponctuel).ToList();
+                if (opts.Count > 0)
+                    EtatMenus.Add(new LigneAccueil { Menu = m, Total = opts.Count, Appliquees = opts.Count(o => o.Etat == EtatDejaApplique) });
+                else
+                {
+                    // Menu fait uniquement d'actions ponctuelles (Nettoyage) : ce qui a été fait depuis le démarrage du PC.
+                    var p = Options.Where(o => o.Menu == m && o.Ponctuel).ToList();
+                    if (p.Count > 0) EtatMenus.Add(new LigneAccueil { Menu = m, Ponctuel = true, Total = p.Count, Appliquees = p.Count(o => o.Etat == OptionViewModel.EtatFaitDepuisDemarrage) });
+                }
             }
-            totalAppliquees = EtatMenus.Sum(l => l.Appliquees); totalOptions = EtatMenus.Sum(l => l.Total);
+            totalAppliquees = EtatMenus.Where(l => !l.Ponctuel).Sum(l => l.Appliquees); totalOptions = EtatMenus.Where(l => !l.Ponctuel).Sum(l => l.Total);
             Raise("TotalAppliquees"); Raise("TotalOptions"); Raise("SyntheseAccueil"); Raise("ProportionAppliquees");
             Raise("AvancementMenu"); Raise("ProportionMenu");
             MajDerive();
         }
 
-        private LigneAccueil LigneMenuCourant { get { return EtatMenus.FirstOrDefault(l => l.Menu == menuCourant); } }
+        private LigneAccueil LigneMenuCourant { get { return EtatMenus.FirstOrDefault(l => l.Menu == menuCourant && !l.Ponctuel); } }
 
         /// <summary>« 12 / 32 appliquées » pour le menu d'options affiché ; vide ailleurs ou pendant la détection.</summary>
         public string AvancementMenu
@@ -195,13 +202,31 @@ namespace GamingTweaker.Ui
             get
             {
                 var l = LigneMenuCourant;
-                if (l == null) return "";
+                var ponctuelles = PonctuellesMenuCourant;
+                if (l == null && ponctuelles.Count == 0) return "";
                 if (Options.Any(o => o.Menu == menuCourant && o.Etat == "Détection…")) return "Analyse…";
+                if (l == null)
+                {
+                    // Menu d'actions ponctuelles (Nettoyage) : ce qui a été fait depuis le dernier démarrage du PC.
+                    int n = ponctuelles.Count(o => o.Etat == OptionViewModel.EtatFaitDepuisDemarrage);
+                    return n + " / " + ponctuelles.Count + " faite" + (n > 1 ? "s" : "") + " depuis le démarrage";
+                }
                 return l.Appliquees + " / " + l.Total + " appliquée" + (l.Appliquees > 1 ? "s" : "");
             }
         }
 
-        public double ProportionMenu { get { var l = LigneMenuCourant; return l == null ? 0 : l.Proportion; } }
+        private List<OptionViewModel> PonctuellesMenuCourant { get { return Options.Where(o => o.Menu == menuCourant && o.Ponctuel).ToList(); } }
+
+        public double ProportionMenu
+        {
+            get
+            {
+                var l = LigneMenuCourant;
+                if (l != null) return l.Proportion;
+                var p = PonctuellesMenuCourant;
+                return p.Count == 0 ? 0 : (double)p.Count(o => o.Etat == OptionViewModel.EtatFaitDepuisDemarrage) / p.Count;
+            }
+        }
 
         public void ChargerProfilRapide(string nom)
         {
@@ -427,7 +452,7 @@ namespace GamingTweaker.Ui
             if (q.Length > 0) src = Options.Where(o => o.SearchText.Contains(q));
             else if (EstEmplacement) src = Enumerable.Empty<OptionViewModel>();
             else src = Options.Where(o => o.Menu == menuCourant);
-            if (masquerAppliquees) src = src.Where(o => o.IsChecked || o.Etat != EtatDejaApplique);
+            if (masquerAppliquees) src = src.Where(o => o.IsChecked || (o.Etat != EtatDejaApplique && o.Etat != OptionViewModel.EtatFaitDepuisDemarrage && o.Etat != OptionViewModel.EtatRienAFaire));
             var liste = src.ToList();
             Visibles.Clear();
             foreach (var o in liste) Visibles.Add(o);
@@ -468,7 +493,13 @@ namespace GamingTweaker.Ui
         public void AppliquerEtat(string id, DetectState s)
         {
             var o = Options.FirstOrDefault(x => x.Id == id);
-            if (o != null) { o.SetEtat(s); MajAccueil(); }
+            if (o != null) { o.SetEtat(s, o.Ponctuel ? Passage(DerniersPassages.Lire(paths == null ? null : paths.MachineDir), id) : null); MajAccueil(); }
+        }
+
+        private static DateTime? Passage(Dictionary<string, DateTime> passages, string id)
+        {
+            DateTime t;
+            return passages != null && passages.TryGetValue(id, out t) ? t : (DateTime?)null;
         }
 
         public async Task DetectAsync()
@@ -478,10 +509,11 @@ namespace GamingTweaker.Ui
             Dictionary<string, DetectState> res = null;
             try { res = await detect(Options.Select(o => o.Item).ToList()); }
             catch (Exception ex) { TraceAppli.Erreur("détection impossible, tout reste Inconnu", ex); }
+            var passages = DerniersPassages.Lire(paths == null ? null : paths.MachineDir);
             foreach (var o in Options)
             {
                 DetectState s;
-                o.SetEtat(res != null && res.TryGetValue(o.Id, out s) ? s : DetectState.Unknown);
+                o.SetEtat(res != null && res.TryGetValue(o.Id, out s) ? s : DetectState.Unknown, Passage(passages, o.Id));
             }
             if (masquerAppliquees) Filtrer();
             MajAccueil();

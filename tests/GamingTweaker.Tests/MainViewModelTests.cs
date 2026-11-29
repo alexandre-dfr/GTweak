@@ -181,7 +181,7 @@ namespace GamingTweaker.Tests
         public async Task Etat_passe_de_Detection_a_la_valeur_finale()
         {
             var gate = new TaskCompletionSource<Dictionary<string, DetectState>>();
-            var v = Cree(new[] { It("a.b", "Nettoyage", "G", "T", RiskLevel.Sur), It("a.c", "Nettoyage", "G", "U", RiskLevel.Sur), It("a.d", "Nettoyage", "G", "V", RiskLevel.Sur) }, its => gate.Task);
+            var v = Cree(new[] { It("a.b", "Optimisation", "G", "T", RiskLevel.Sur), It("a.c", "Optimisation", "G", "U", RiskLevel.Sur), It("a.d", "Optimisation", "G", "V", RiskLevel.Sur) }, its => gate.Task);
             Assert.All(v.Options, o => Assert.Equal("Détection…", o.Etat));
             var t = v.DetectAsync();
             gate.SetResult(new Dictionary<string, DetectState> { { "a.b", DetectState.Applied }, { "a.c", DetectState.NotApplied } });
@@ -192,7 +192,7 @@ namespace GamingTweaker.Tests
         [Fact]
         public async Task Detection_en_erreur_donne_Inconnu()
         {
-            var v = Cree(new[] { It("a.b", "Nettoyage", "G", "T", RiskLevel.Sur) }, its => { throw new InvalidOperationException("x"); });
+            var v = Cree(new[] { It("a.b", "Optimisation", "G", "T", RiskLevel.Sur) }, its => { throw new InvalidOperationException("x"); });
             await v.DetectAsync();
             Assert.Equal("Inconnu", v.Options[0].Etat);
         }

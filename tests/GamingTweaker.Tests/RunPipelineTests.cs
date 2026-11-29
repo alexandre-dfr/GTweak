@@ -110,6 +110,19 @@ namespace GamingTweaker.Tests
         }
 
         [Fact]
+        public async Task Une_action_ponctuelle_reussie_note_son_passage_sans_toucher_aux_autres()
+        {
+            var n = Item("n", "1", reversible: false); n.Menu = "Nettoyage";
+            var o = Item("o", "1");
+            var avant = DateTime.Now.AddSeconds(-1);
+            await Pipe(new FauxPoint()).ExecuteAsync(Req(new[] { n, o }, true, null, "n", "o"), null, CancellationToken.None);
+            var passages = DerniersPassages.Lire(Paths().MachineDir);
+            Assert.True(passages.ContainsKey("n"));
+            Assert.True(passages["n"] >= avant);
+            Assert.False(passages.ContainsKey("o"));   // réglage permanent : son état vient de la détection
+        }
+
+        [Fact]
         public async Task Aucun_point_de_restauration_si_rien_de_reversible()
         {
             var fp = new FauxPoint();

@@ -26,6 +26,21 @@ namespace GamingTweaker.Ui
             NiveauRisque = item.Risque ?? RiskLevel.Sur;
             Risque = NiveauRisque == RiskLevel.Sur ? "Sûr" : NiveauRisque == RiskLevel.Avance ? "Avancé" : "Risqué";
             SearchText = MainViewModel.Normaliser(item.Titre + " " + item.Description + " " + item.Groupe);
+            DescriptionCourte = PremierePhrase(item.Description);
+            BasculerDetailsCommand = new RelayCommand(_ => { DetailsOuverts = !DetailsOuverts; });
+        }
+
+        /// <summary>Première phrase de la description (la suite s'affiche avec « Plus de détails »).</summary>
+        internal static string PremierePhrase(string d)
+        {
+            if (string.IsNullOrWhiteSpace(d)) return "";
+            d = d.Trim();
+            for (int i = 0; i < d.Length - 2; i++)
+            {
+                // Fin de phrase : « . » suivi d'un espace puis d'une majuscule (pas « C:\Windows\Prefetch. » au milieu d'un chemin, ni « etc. »).
+                if (d[i] == '.' && d[i + 1] == ' ' && char.IsUpper(d[i + 2]) && i >= 20) return d.Substring(0, i + 1);
+            }
+            return d;
         }
 
         public CatalogItem Item { get; private set; }
@@ -47,6 +62,26 @@ namespace GamingTweaker.Ui
         public string Id { get { return Item.Id; } }
         public string Titre { get { return Item.Titre; } }
         public string Description { get { return Item.Description; } }
+        /// <summary>Première phrase de la description, affichée par défaut pour garder la liste lisible.</summary>
+        public string DescriptionCourte { get; private set; }
+        /// <summary>Vrai si la description a plus d'une phrase (bouton « Plus de détails »).</summary>
+        public bool ADetails { get { return DescriptionCourte != (Item.Description ?? "").Trim(); } }
+        private bool detailsOuverts;
+        public bool DetailsOuverts
+        {
+            get { return detailsOuverts; }
+            set { if (Set(ref detailsOuverts, value)) { Raise("DescriptionAffichee"); Raise("TexteDetails"); } }
+        }
+        public string DescriptionAffichee { get { return detailsOuverts || !ADetails ? Description : DescriptionCourte; } }
+        public string TexteDetails { get { return detailsOuverts ? "Moins de détails" : "Plus de détails"; } }
+        public ICommand BasculerDetailsCommand { get; private set; }
+        /// <summary>Action ponctuelle (nettoyage, mises à jour) : état « Fait depuis le démarrage » / « À faire ».</summary>
+        public bool Ponctuel { get { return Item.Ponctuel; } }
+        /// <summary>Étiquette « Non annulable » : option sans annulation (sauf les actions ponctuelles, où c'est évident).</summary>
+        public bool AfficherDefinitif { get { return !Item.Reversible && !Item.Ponctuel; } }
+        private string dernierPassage = "";
+        /// <summary>« Dernier passage : hier à 21:10 » pour une action ponctuelle déjà lancée ; vide sinon.</summary>
+        public string DernierPassage { get { return dernierPassage; } private set { Set(ref dernierPassage, value ?? ""); } }
         public string Groupe { get { return Item.Groupe; } }
         public string Menu { get { return Item.Menu; } }
         public RiskLevel NiveauRisque { get; private set; }
@@ -104,8 +139,27 @@ namespace GamingTweaker.Ui
             var h = CocheChanged; if (h != null) h();
         }
 
-        internal void SetEtat(DetectState s)
+        public const string EtatFaitDepuisDemarrage = "Fait depuis le démarrage";
+        public const string EtatAFaire = "À faire";
+        public const string EtatRienAFaire = "Rien à faire";
+
+        internal void SetEtat(DetectState s) { SetEtat(s, null); }
+
+        /// <summary>
+        /// Une action ponctuelle n'est jamais « Déjà appliqué » : « Fait depuis le démarrage » si elle a réussi depuis le dernier démarrage
+        /// du PC, « Rien à faire » si la détection ne trouve rien (ex. pas de dossier Windows.old), sinon « À faire ».
+        /// </summary>
+        internal void SetEtat(DetectState s, DateTime? passage)
         {
+            if (Item.Ponctuel)
+            {
+                DernierPassage = passage.HasValue ? "Dernier passage : " + DerniersPassages.Quand(passage.Value, DateTime.Now) : "";
+                if (s == DetectState.Detecting) { Etat = "Détection…"; return; }
+                if (passage.HasValue && passage.Value >= DerniersPassages.HeureDemarrage()) Etat = EtatFaitDepuisDemarrage;
+                else if (s == DetectState.Applied) Etat = EtatRienAFaire;
+                else Etat = EtatAFaire;
+                return;
+            }
             Etat = s == DetectState.Applied ? "Déjà appliqué" : s == DetectState.NotApplied ? "Non appliqué"
                  : s == DetectState.Detecting ? "Détection…" : "Inconnu";
         }
