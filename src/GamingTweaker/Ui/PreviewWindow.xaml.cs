@@ -21,6 +21,10 @@ namespace GamingTweaker.Ui
             Titre.Text = "Aperçu";
             Synthese.Text = MainViewModel.ResumeApercu(rows);
             Sous.Text = rows.Count + (rows.Count > 1 ? " options sélectionnées. " : " option sélectionnée. ") + Sous.Text;
+            var dejaEnPlace = rows.Count(r => r.DejaEnPlace);
+            if (dejaEnPlace > 0)
+                Sous.Text += " " + (dejaEnPlace == rows.Count ? (rows.Count > 1 ? "Toutes sont" : "Elle est") + " déjà en place : rien ne sera modifié."
+                    : dejaEnPlace + (dejaEnPlace > 1 ? " sont" : " est") + " déjà en place et ne " + (dejaEnPlace > 1 ? "seront" : "sera") + " pas réexécutée" + (dejaEnPlace > 1 ? "s." : "."));
             if (rows.Any(r => r.Reversibilite == "définitif"))
                 Sous.Text += " Les options marquées « définitif » ne pourront pas être annulées.";
             this.vm = vm;

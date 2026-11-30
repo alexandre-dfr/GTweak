@@ -15,7 +15,7 @@ namespace GamingTweaker.Core
     {
         private static readonly HashSet<string> DansSystem32 = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "taskkill.exe", "schtasks.exe", "powercfg.exe", "cmd.exe",
+            "taskkill.exe", "schtasks.exe", "powercfg.exe", "cmd.exe", "shutdown.exe",
         };
 
         /// <summary>Dossier Windows (C:\Windows), par l'API.</summary>
@@ -100,6 +100,18 @@ namespace GamingTweaker.Core
         {
             if (!UrlAcceptee(url)) throw new ArgumentException("Adresse refusée : " + url);
             using (Process.Start(new ProcessStartInfo(Explorer, "\"" + url + "\"") { UseShellExecute = false })) { }
+        }
+
+        /// <summary>Arguments de <see cref="Redemarrer"/> : redémarrage immédiat, motif « planifié, application » (journal système).</summary>
+        public const string ArgumentsRedemarrage = "/r /t 0 /d p:4:1";
+
+        /// <summary>
+        /// Redémarre le PC (&lt;System32&gt;\shutdown.exe). Appelé uniquement par un bouton, après confirmation de l'utilisateur :
+        /// aucune option ni routine ne redémarre le PC d'elle-même.
+        /// </summary>
+        public static void Redemarrer()
+        {
+            using (Process.Start(new ProcessStartInfo(Chemin("shutdown.exe"), ArgumentsRedemarrage) { UseShellExecute = false, CreateNoWindow = true })) { }
         }
 
         /// <summary>Ouvre un dossier ou relance un programme par l'explorateur (droits de l'utilisateur du bureau).</summary>

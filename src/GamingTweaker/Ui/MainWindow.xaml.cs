@@ -232,7 +232,9 @@ namespace GamingTweaker.Ui
         {
             vm.ConfirmSansPointDeRestauration = msg => (bool)Dispatcher.Invoke(new Func<bool>(() =>
                 MessageBox.Show(this, msg + "\r\n\r\nContinuer sans point de restauration ?", "Point de restauration", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes));
-            new RunWindow(vm) { Owner = this }.ShowDialog();
+            var fenetre = new RunWindow(vm) { Owner = this };
+            fenetre.ShowDialog();
+            vm.ApresExecution(fenetre.Rapport);
             var _ = vm.DetectAsync();
         }
 

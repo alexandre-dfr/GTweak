@@ -22,12 +22,22 @@ namespace GamingTweaker.Ui
             return Options.Where(o => o.IsChecked).OrderBy(o => Core.Catalogue.RangMenu(o.Menu)).ThenBy(o => o.Item.Ordre).Select(o => new PreviewRow
             {
                 Id = o.Id, Menu = o.Menu,
-                Titre = o.Titre + (o.Liste == null ? "" : o.Liste.EstVide ? " : aucun élément choisi, non exécutée" : " (" + o.Liste.ResumeCourt + ")"), Risque = o.Risque,
+                Titre = o.Titre + (o.Liste == null ? "" : o.Liste.EstVide ? " : aucun élément choisi, non exécutée" : " (" + o.Liste.ResumeCourt + ")")
+                      + (SeraSautee(o) ? " : " + NoteDejaEnPlace : ""),
+                DejaEnPlace = SeraSautee(o), Risque = o.Risque,
                 Reversibilite = o.Reversible ? (string.IsNullOrWhiteSpace(o.Item.AnnulationPartielle) ? "Annulable" : "Annulable en partie : " + o.Item.AnnulationPartielle) : "définitif",
                 Redemarrage = o.Redemarrage ? "Redémarrage requis" : "",
                 Taille = "—",
             }).ToList();
         }
+
+        public const string NoteDejaEnPlace = "déjà en place, ne sera pas réexécutée";
+
+        /// <summary>
+        /// Option que l'exécution ne relancera pas : réversible et donnée « Déjà appliqué » par la détection (même règle que la détection
+        /// préalable du pipeline, qui la note « déjà appliquée » sans rien modifier).
+        /// </summary>
+        private static bool SeraSautee(OptionViewModel o) { return o.Reversible && o.Liste == null && o.Etat == EtatDejaApplique; }
 
         /// <summary>Synthèse de l'aperçu : options annulables, définitives, et celles qui demandent un redémarrage.</summary>
         public static string ResumeApercu(IReadOnlyList<PreviewRow> lignes)
@@ -92,6 +102,15 @@ namespace GamingTweaker.Ui
             return Task.Run(() => run(req, log, ct));
         }
 
+        /// <summary>Titre lisible d'une option (son identifiant si elle n'est pas au catalogue de ce PC).</summary>
+        public string TitreOption(string id)
+        {
+            var o = Options.FirstOrDefault(x => x.Id == id);
+            if (o != null) return o.Titre;
+            var it = items.FirstOrDefault(x => x.Id == id);
+            return it != null && !string.IsNullOrWhiteSpace(it.Titre) ? it.Titre : id;
+        }
+
         /// <summary>Ligne lisible pour le journal en direct ; null pour les lignes techniques à masquer.</summary>
         public string FormaterLigne(string line)
         {
@@ -99,8 +118,7 @@ namespace GamingTweaker.Ui
             if (!line.StartsWith("##GT|", StringComparison.Ordinal)) return line;
             var p = line.Split(new[] { '|' }, 4);
             if (p.Length < 3) return null;
-            var o = Options.FirstOrDefault(x => x.Id == p[2]);
-            var t = o == null ? p[2] : o.Titre;
+            var t = TitreOption(p[2]);
             var msg = p.Length > 3 && !string.IsNullOrWhiteSpace(p[3]) ? " (" + p[3].Trim() + ")" : "";
             switch (p[1])
             {
@@ -110,6 +128,30 @@ namespace GamingTweaker.Ui
                 case "skip": return "Ignoré : " + t + msg;
                 default: return null;
             }
+        }
+
+        /// <summary>
+        /// Suite d'une exécution, dans la fenêtre principale : les options appliquées (ou déjà en place) sont décochées, pour qu'un
+        /// second « LANCER » ne relance pas un nettoyage ou des mises à jour déjà faits ; celles en échec ou non exécutées restent
+        /// cochées, prêtes à être relancées. Le message résume la suite (relance, redémarrage).
+        /// </summary>
+        public void ApresExecution(SessionReport r)
+        {
+            if (r == null || r.SessionDir == null) return;   // rien n'a été exécuté : la sélection est intacte
+            var faites = new HashSet<string>(r.Items.Where(i => i.Status == OutcomeStatus.Ok || i.Status == OutcomeStatus.AlreadyApplied).Select(i => i.Id), StringComparer.Ordinal);
+            int decochees = 0;
+            foreach (var o in Options.Where(o => o.IsChecked && faites.Contains(o.Id))) { o.IsChecked = false; decochees++; }
+            int restantes = SelectedCount;
+            int echecs = r.Items.Count(i => i.Status == OutcomeStatus.Failed);
+            var phrases = new List<string>();
+            if (decochees > 0)
+                phrases.Add(decochees + " option" + (decochees > 1 ? "s" : "") + " appliquée" + (decochees > 1 ? "s" : "") + " décochée" + (decochees > 1 ? "s" : "") + ".");
+            if (restantes > 0)
+                phrases.Add((echecs > 0 ? "Les options en échec ou non exécutées restent cochées" : "Les options non exécutées restent cochées")
+                          + " : corrigez la cause indiquée dans le résumé, puis relancez.");
+            if (r.RedemarrageRequis) phrases.Add("Redémarrez le PC pour terminer.");
+            if (!string.IsNullOrEmpty(profilSelectionne) && decochees > 0) phrases.Add("« Recharger » recoche le profil.");
+            Message = string.Join(" ", phrases);
         }
 
         public static string RapportTexte(SessionReport r, IReadOnlyList<CatalogItem> catalogue)

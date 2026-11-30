@@ -14,6 +14,8 @@ Ensuite :
 2. Double-cliquez : Windows demande les droits administrateur (obligatoire pour modifier le système).
 3. Cochez les options, cliquez sur **Aperçu** pour voir exactement ce qui sera fait, puis sur **LANCER**. Au premier lancement, un encadré de l'accueil résume ces étapes (bouton « Compris » pour le masquer, « Réafficher le guide » dans Paramètres).
 
+Pendant l'exécution, la fenêtre indique l'option en cours, « Option 3 sur 12 » avec une barre de progression, et le temps écoulé. L'aperçu signale les options déjà en place (elles ne seront pas réexécutées). À la fin, les options appliquées sont décochées, pour qu'un second « LANCER » ne refasse pas un nettoyage ou des mises à jour ; celles en échec ou non exécutées restent cochées, prêtes à être relancées une fois la cause corrigée (« Recharger » recoche le profil chargé).
+
 GamingTweaker lui-même ne s'installe pas (seules les applications que vous choisissez dans le menu Installation le sont). Les capteurs matériels (menu Informations) ne sont chargés qu'à la demande.
 
 ### Avertissement SmartScreen
@@ -42,7 +44,7 @@ Le meilleur moment est juste après l'installation de Windows, dans cet ordre : 
 - Une faille de sécurité se signale en privé (voir [.github/SECURITY.md](.github/SECURITY.md)), jamais dans une issue publique.
 - Le catalogue ne touche à aucune protection de sécurité (Defender, Spectre/Meltdown, VBS, BitLocker, Windows Update) et ne contient que des réglages à effet réel en jeu ou sur l'allègement de Windows ; les réglages placebo ou de pure apparence ont été retirés (voir `docs/revue-code-2026-11-11.md`).
 - Un point de restauration Windows est créé avant les options réversibles, la mise à jour du pilote NVIDIA et les mises à jour de Windows (si Windows l'autorise ; sinon vous êtes prévenu).
-- Aucun redémarrage automatique : si un redémarrage est nécessaire, le rapport l'indique.
+- Aucun redémarrage automatique : si un redémarrage est nécessaire, le rapport l'indique et la fenêtre d'exécution propose « Redémarrer maintenant », toujours après confirmation.
 - Les profils (`.json`) ne contiennent que des identifiants d'options, jamais de commande.
 - L'exe n'est pas signé : SmartScreen ou un antivirus peut le signaler. Il modifie le système, c'est normal.
 
