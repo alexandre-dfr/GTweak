@@ -126,7 +126,7 @@ namespace GamingTweaker.Ui
         private void Dossier_Click(object sender, RoutedEventArgs e)
         {
             try { if (sessionDir != null && Directory.Exists(sessionDir)) Core.SystemExe.OuvrirAvecExplorateur(sessionDir); }
-            catch (Exception) { }
+            catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("Ouverture du dossier de session", ex); }
         }
     }
 }

@@ -50,7 +50,7 @@ namespace GamingTweaker.Core
         {
             AssemblyLoader.Register();
             try { Oublier(ids.ToList()); }
-            catch (Exception) { /* non bloquant */ }
+            catch (Exception ex) { TraceAppli.Erreur("Restauration : oubli des dernières applications", ex); /* non bloquant */ }
         }
 
         /// <summary>Chaque racine garde son last-applied.json ; une option annulée n'est plus appliquée, elle est retirée de chacun.</summary>
@@ -68,7 +68,7 @@ namespace GamingTweaker.Core
                     var reste = liste.Except(ids, StringComparer.Ordinal).ToList();
                     File.WriteAllText(f, JsonConvert.SerializeObject(reste, Formatting.Indented), new UTF8Encoding(false));
                 }
-                catch (Exception) { /* non bloquant, racine suivante */ }
+                catch (Exception ex) { TraceAppli.Erreur("Restauration : racine illisible", ex); /* non bloquant, racine suivante */ }
             }
         }
 
@@ -93,7 +93,7 @@ namespace GamingTweaker.Core
                 var j = Path.Combine(d, "journal.jsonl");
                 if (!File.Exists(j)) continue;
                 try { if (Journal.Active(Journal.Read(j)).Any(e => e.Item == itemId)) res.Add(j); }
-                catch (InvalidDataException) { /* journal douteux : on ne s'en sert pas pour annuler */ }
+                catch (InvalidDataException ex) { TraceAppli.Erreur("Restauration : journal douteux ignoré", ex); /* journal douteux : on ne s'en sert pas pour annuler */ }
             }
             return res;
         }

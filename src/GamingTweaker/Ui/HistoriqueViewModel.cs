@@ -201,7 +201,7 @@ namespace GamingTweaker.Ui
                 foreach (var d in Directory.GetDirectories(dir))
                 {
                     try { res.Add(LireSession(d)); }
-                    catch (Exception) { /* dossier illisible : ignoré */ }
+                    catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("Historique : dossier illisible", ex); /* dossier illisible : ignoré */ }
                 }
             }
             return res.OrderByDescending(s => s.Debut).ThenByDescending(s => s.Id, StringComparer.Ordinal).ToList();

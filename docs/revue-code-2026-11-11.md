@@ -477,3 +477,41 @@ Chantiers (1-3 semaines) :
 5. **Build/publication** : aucun script de publication (`dotnet publish`, ILMerge non utilisé, DLL embarquées par cible MSBuild custom). Où est produit l'exe distribué, par qui, avec quel hash ?
 6. **Tests non exécutés dans cette revue** : environnement Linux, pas de `dotnet`/PowerShell Windows ; les 587 tests n'ont pas été lancés. Les constats « [V] » viennent de la lecture du code, pas d'une exécution.
 7. **`opt.app-access-off` et Xbox app / Game Pass** : impact de `broadFileSystemAccess = Deny` sur l'installation de jeux Game Pass non vérifié.
+
+---
+
+## 8. Suivi au 30 novembre 2026
+
+État de chaque point du plan d'action (section 5), vérifié dans le code à cette date.
+
+| # | Point | État |
+|---|---|---|
+| 1 | Retrait de `opt.spectre-off`, `opt.defender-rt-off`, `opt.bitlocker-off`, `tel.hosts`, `cln.prefetch` ; Defender hors du runtime commun | Fait (11 nov.) |
+| 2 | `Get-GTGpuMsiKeys` (C-2) | Sans objet : `opt.gpu-msi` retiré |
+| 3 | `Get-GTUserTemp` / `GT_USERTEMP` (E-1), `$GT_WingetPath` (E-2) | Fait (11 nov.) |
+| 4 | Services `Spooler`/`StorSvc`, reclassements, « Recommandé » explicite (E-6) | Fait (11 nov.) : champ `recommande` |
+| 5 | Anti-triche protégés dans Mode Jeu (M-4) | Fait (11 nov.) |
+| 6 | Version, `Deterministic`, DPI PerMonitorV2, `report.txt` (M-12) | Fait (11 nov.) |
+| 7 | Détection VBS réelle (E-5), `opt.vbs-off`/`opt.ipv6-off` en expert | Sans objet : options retirées |
+| 8 | Caches de détection, options à liste (M-2, M-9) | Fait (12 nov.) |
+| 9 | `EstPortable` (M-10), refus de routine sur machine gérée | En partie : portable détecté et bandeau. **Machine gérée (domaine, GPO, MDM) non détectée** : reste à faire |
+| 10 | `--uninstall`, bouton dans Historique (M-7) | Fait (12 nov.) : bouton « Désinstaller GamingTweaker… » |
+| 11 | Mutex avec DACL (M-1), suppression de tâche par COM (M-11) | Fait (12 nov.) |
+| 12 | `Common.ps1` découpé, `Catalogue.Validate` au démarrage, journal applicatif (F-1, F-8) | Fait : `runtime/common/NN-theme.ps1` (tous assemblés dans chaque script, pas de chargement à la demande), `app.log` |
+| 13 | CI, empreinte SHA-256, signature | Fait : CI Windows (build, tests, cycle réel), releases, Authenticode si secrets présents, `GamingTweaker.exe.sig` signé hors CI (voir `revue-securite-2026-11-17.md`) |
+
+Questions ouvertes (section 7) :
+
+1. **Distribution** : tranchée. Releases GitHub publiées par la CI, mise à jour intégrée vérifiée par signature.
+2. **LibreHardwareMonitorLib 0.9.6** : vérifié le 30 novembre sur le paquet NuGet (`runtimes/win-x64/lib/net472`). La DLL ne contient aucune mention de `WinRing0` (ni en ASCII ni en UTF-16) et référence PawnIO, que l'appli installe seulement sur accord (`Info/PawnIoInstaller.cs`).
+3. **PawnIO et anti-triche** : toujours non vérifié (à tester sur machine).
+4. **BCD et BitLocker** : sans objet. `opt.hpet` est retiré et plus aucun script n'écrit `useplatformclock` ni `disabledynamictick`.
+5. **Build/publication** : réglé par la CI (`.github/workflows`).
+6. **Tests** : exécutés à chaque push par la CI sur `windows-latest`.
+7. **`app-access-off` et Game Pass** : toujours non vérifié ; l'option est passée en Avancé.
+
+Ajouts du 30 novembre :
+
+- **Recherche du pilote NVIDIA** : la cause d'un échec est distinguée (site injoignable, réponse inattendue, GPU absent de la liste NVIDIA, aucun pilote de cette branche) dans l'interface (`NvidiaLookup.RechercherAsync`) et dans `upd.nvidia` (GPU inconnu ou branche absente : option ignorée avec la raison ; réseau ou réponse : échec avec le message). Les noms de portable (« Laptop GPU », « with Max-Q Design », « Max-Q ») absents de la liste sont recherchés sans ce suffixe. À vérifier sur un portable : que l'installateur trouvé par ce repli s'installe bien.
+- **Erreurs ignorées tracées** : les `catch` vides qui masquaient une information utile au support (WMI, registre, fichiers d'état illisibles, journaux douteux, rappels d'interface) écrivent désormais dans `app.log` via `TraceAppli.Erreur`. Ne sont pas tracés : libérations de ressources, arrêt de processus, accès aux processus protégés (trop fréquents), `TraceAppli` et `RapportErreur` eux-mêmes.
+- **Appels bloquants sur une tâche** : `SystemExe.EmplacementWinget` et `RestorePoint` affirment (en Debug) qu'ils ne tournent pas sur le thread de l'interface.

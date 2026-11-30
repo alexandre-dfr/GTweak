@@ -44,7 +44,7 @@ namespace GamingTweaker.Core
                         res[kv.Key] = t.ToLocalTime();
                 }
             }
-            catch (Exception) { /* fichier corrompu : aucun passage connu */ }
+            catch (Exception ex) { TraceAppli.Erreur("Derniers passages : fichier illisible", ex); /* fichier corrompu : aucun passage connu */ }
             return res;
         }
 
@@ -65,7 +65,7 @@ namespace GamingTweaker.Core
                 File.WriteAllText(tmp, JsonConvert.SerializeObject(sortie, Formatting.Indented), new UTF8Encoding(false));
                 if (File.Exists(f)) File.Replace(tmp, f, null); else File.Move(tmp, f);
             }
-            catch (Exception) { /* non bloquant */ }
+            catch (Exception ex) { TraceAppli.Erreur("Derniers passages : enregistrement", ex); /* non bloquant */ }
         }
 
         /// <summary>« aujourd'hui à 14:05 », « hier à 21:10 », « le 27/11 à 09:30 ».</summary>

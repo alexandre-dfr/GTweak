@@ -117,7 +117,7 @@ namespace GamingTweaker.Ui
                 int v = Sombre ? 1 : 0;
                 if (DwmSetWindowAttribute(h, 20, ref v, sizeof(int)) != 0) DwmSetWindowAttribute(h, 19, ref v, sizeof(int));
             }
-            catch (Exception) { }
+            catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("Thème : barre de titre sombre", ex); }
         }
 
         private static void SurInit(object sender, EventArgs e) { var w = sender as Window; if (w != null) BarreDeTitre(w); }

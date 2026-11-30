@@ -195,7 +195,7 @@ namespace GamingTweaker.Info
         {
             var l = new List<KeyValuePair<string, string>>();
             List<Dictionary<string, object>> phys = null;
-            try { phys = Wmi(@"root\Microsoft\Windows\Storage", "SELECT FriendlyName,MediaType,BusType,Size,HealthStatus,OperationalStatus FROM MSFT_PhysicalDisk"); } catch { }
+            try { phys = Wmi(@"root\Microsoft\Windows\Storage", "SELECT FriendlyName,MediaType,BusType,Size,HealthStatus,OperationalStatus FROM MSFT_PhysicalDisk"); } catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("Infos : disques physiques (WMI)", ex); }
             if (phys != null)
                 foreach (var d in phys)
                 {

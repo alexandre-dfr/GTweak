@@ -81,13 +81,30 @@ namespace GamingTweaker.Ui
             return ScriptBuilder.Build(items, BuildSelection(), @"<dossier de la session>\journal.jsonl", paths == null ? null : paths.QuarantineDir);
         }
 
+        /// <summary>
+        /// Comme <see cref="BuildPreviewScript"/>, hors du thread de l'interface : la sélection est lue ici, le script est construit sur un autre
+        /// thread (la première résolution de winget lance PowerShell, jusqu'à 30 s).
+        /// </summary>
+        public Task<string> BuildPreviewScriptAsync()
+        {
+            var selection = BuildSelection();
+            var quarantaine = paths == null ? null : paths.QuarantineDir;
+            var catalogue = items;
+            return Task.Run(() => ScriptBuilder.Build(catalogue, selection, @"<dossier de la session>\journal.jsonl", quarantaine));
+        }
+
+        /// <summary>Script de l'aperçu précédé de l'en-tête d'export.</summary>
+        public static string EnTeteExport(string script)
+        {
+            return "# GamingTweaker : script exporté depuis l'aperçu.\r\n# " + NoteApercu + "\r\n\r\n" + script;
+        }
+
         public const string NoteApercu = "Le dossier de session est créé au lancement ; les options déjà appliquées ou ignorées ne seront pas exécutées.";
 
         /// <summary>Script à exporter : le script de l'aperçu précédé d'un en-tête explicatif.</summary>
         public string BuildExportScript()
         {
-            var script = BuildPreviewScript();
-            return "# GamingTweaker : script exporté depuis l'aperçu.\r\n# " + NoteApercu + "\r\n\r\n" + script;
+            return EnTeteExport(BuildPreviewScript());
         }
 
         public Task<SessionReport> LancerAsync(IProgress<string> log, CancellationToken ct)

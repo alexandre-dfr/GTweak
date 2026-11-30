@@ -73,6 +73,7 @@ namespace GamingTweaker.Core
 
         private static string ResoudreWingetParPowerShell()
         {
+            ThreadInterface.InterdireAttente("résolution de winget (PowerShell, 30 s au plus)");
             try
             {
                 var sortie = Lists.PowerShellQuery.RunAsync(ScriptEmplacementWinget, System.Threading.CancellationToken.None, 30000).GetAwaiter().GetResult();

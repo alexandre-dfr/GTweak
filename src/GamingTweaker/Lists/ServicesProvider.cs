@@ -60,7 +60,7 @@ namespace GamingTweaker.Lists
                         res[n] = new ServiceInfo { Name = n, DisplayName = affichage, StartType = ServiceStartLabel.From(start.Value, differe) };
                     }
                 }
-                catch (Exception) { /* service illisible : non proposé */ }
+                catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("Services : service illisible", ex); /* service illisible : non proposé */ }
             }
             return res;
         }

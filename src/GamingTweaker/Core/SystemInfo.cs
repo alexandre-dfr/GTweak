@@ -138,7 +138,7 @@ namespace GamingTweaker.Core
                     }
                 }
             }
-            catch (Exception) { /* WMI indisponible : non portable par défaut (la batterie reste testée) */ }
+            catch (Exception ex) { TraceAppli.Erreur("Infos système : type de châssis (WMI)", ex); /* WMI indisponible : non portable par défaut (la batterie reste testée) */ }
             return res;
         }
 
@@ -186,7 +186,7 @@ namespace GamingTweaker.Core
                     }
                 }
             }
-            catch (Exception) { /* WMI indisponible : valeur inconnue */ }
+            catch (Exception ex) { TraceAppli.Erreur("Infos système : lecture WMI", ex); /* WMI indisponible : valeur inconnue */ }
             return result;
         }
     }

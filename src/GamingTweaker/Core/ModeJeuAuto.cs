@@ -197,7 +197,7 @@ namespace GamingTweaker.Core
             try
             {
                 var w = new System.Management.ManagementEventWatcher(new System.Management.WqlEventQuery("SELECT ProcessID FROM Win32_ProcessStartTrace"));
-                w.EventArrived += (s, e) => { try { SignalerDemarrage(); } catch (Exception) { } };
+                w.EventArrived += (s, e) => { try { SignalerDemarrage(); } catch (Exception ex) { TraceAppli.Erreur("Mode Jeu automatique : signal de démarrage", ex); } };
                 w.Start();
                 bool garder;
                 lock (verrou) { garder = !fermee && ecoute == null; if (garder) ecoute = w; }
