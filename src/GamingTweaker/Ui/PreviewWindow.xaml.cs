@@ -28,9 +28,23 @@ namespace GamingTweaker.Ui
             if (rows.Any(r => r.Reversibilite == "définitif"))
                 Sous.Text += " Les options marquées « définitif » ne pourront pas être annulées.";
             this.vm = vm;
-            try { Script.Text = vm.BuildPreviewScript(); }
-            catch (Exception ex) { Script.Text = "Le script n'a pas pu être généré : " + ex.Message; Exporter.IsEnabled = false; Lancer.IsEnabled = false; }
-            Loaded += async (s, e) => await EstimerAsync(rows);
+            Script.Text = "Génération du script…";
+            Exporter.IsEnabled = false;
+            Loaded += async (s, e) => { await ScriptAsync(); await EstimerAsync(rows); };
+        }
+
+        private string script;
+
+        // Le script est construit hors du thread de l'interface : la fenêtre s'ouvre tout de suite, même si winget doit encore être résolu.
+        private async System.Threading.Tasks.Task ScriptAsync()
+        {
+            try
+            {
+                script = await vm.BuildPreviewScriptAsync();
+                Script.Text = script;
+                Exporter.IsEnabled = true;
+            }
+            catch (Exception ex) { Script.Text = "Le script n'a pas pu être généré : " + ex.Message; Lancer.IsEnabled = false; }
         }
 
         // Les estimations (scripts en lecture seule) tournent après l'ouverture : la fenêtre reste utilisable, les tailles apparaissent toutes ensemble à la fin des estimations.
@@ -49,7 +63,7 @@ namespace GamingTweaker.Ui
         {
             var dlg = new SaveFileDialog { Title = "Exporter le script", Filter = "Script PowerShell (*.ps1)|*.ps1", FileName = "GamingTweaker.ps1", DefaultExt = ".ps1" };
             if (dlg.ShowDialog(this) != true) return;
-            try { File.WriteAllText(dlg.FileName, vm.BuildExportScript(), new UTF8Encoding(true)); }
+            try { File.WriteAllText(dlg.FileName, MainViewModel.EnTeteExport(script), new UTF8Encoding(true)); }
             catch (Exception ex) { MessageBox.Show(this, "Écriture impossible : " + ex.Message, "Exporter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
 

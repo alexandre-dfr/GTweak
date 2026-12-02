@@ -83,7 +83,7 @@ namespace GamingTweaker.Ui
                 if (paths != null && Directory.Exists(paths.ProfilsDir))
                     noms = Directory.GetFiles(paths.ProfilsDir, "*.json").Select(Path.GetFileNameWithoutExtension).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
             }
-            catch (Exception) { /* dossier illisible : liste vide */ }
+            catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("Profils : dossier illisible", ex); /* dossier illisible : liste vide */ }
             ProfilsDisponibles.Clear();
             // Profils intégrés d'abord ; un fichier qui porterait leur nom affiché n'est pas listé (il serait masqué).
             foreach (var pi in ProfilsIntegres.Tous) ProfilsDisponibles.Add(pi.NomAffiche);

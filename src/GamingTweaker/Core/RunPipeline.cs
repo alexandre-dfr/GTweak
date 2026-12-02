@@ -248,7 +248,7 @@ namespace GamingTweaker.Core
                     if (!DateTime.TryParseExact(st.Debut ?? "", Format, CultureInfo.InvariantCulture, DateTimeStyles.None, out debut)) debut = Directory.GetCreationTime(d);
                     return new SessionInterrompue { SessionDir = d, Debut = debut };
                 }
-                catch (Exception) { /* état illisible : ignoré */ }
+                catch (Exception ex) { TraceAppli.Erreur("Session interrompue : état illisible", ex); /* état illisible : ignoré */ }
             }
             return null;
         }
@@ -284,7 +284,7 @@ namespace GamingTweaker.Core
                 if (File.Exists(f))
                     return new HashSet<string>(JsonConvert.DeserializeObject<List<string>>(File.ReadAllText(f, Encoding.UTF8)) ?? new List<string>(), StringComparer.Ordinal);
             }
-            catch (Exception) { /* fichier corrompu : repart de zéro */ }
+            catch (Exception ex) { TraceAppli.Erreur("Dernières applications : fichier illisible", ex); /* fichier corrompu : repart de zéro */ }
             return new HashSet<string>(StringComparer.Ordinal);
         }
 
@@ -295,7 +295,7 @@ namespace GamingTweaker.Core
                 Directory.CreateDirectory(machineDir);
                 AtomicWrite(Path.Combine(machineDir, "last-applied.json"), JsonConvert.SerializeObject(ids.ToList(), Formatting.Indented));
             }
-            catch (Exception) { /* non bloquant */ }
+            catch (Exception ex) { TraceAppli.Erreur("Dernières applications : enregistrement", ex); /* non bloquant */ }
         }
 
         private static string VersionOutil()

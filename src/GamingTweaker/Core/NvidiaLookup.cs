@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
@@ -24,9 +25,31 @@ namespace GamingTweaker.Core
         public string Pfid { get; set; }
     }
 
+    /// <summary>Raison d'un échec de la recherche du pilote NVIDIA.</summary>
+    public enum EchecNvidia
+    {
+        Aucun,
+        /// <summary>Site NVIDIA injoignable (hors ligne, délai, erreur HTTP).</summary>
+        Reseau,
+        /// <summary>Réponse inattendue : le service NVIDIA a probablement changé.</summary>
+        ReponseIllisible,
+        /// <summary>Le nom du GPU n'est pas dans la liste des produits NVIDIA.</summary>
+        GpuInconnu,
+        /// <summary>GPU connu, mais aucun pilote de cette branche (Studio absent sur certains GPU, par exemple).</summary>
+        PiloteIntrouvable,
+    }
+
+    /// <summary>Résultat de la recherche : <see cref="Info"/> en cas de succès, sinon <see cref="Echec"/> et éventuellement le message d'erreur.</summary>
+    public class RechercheNvidia
+    {
+        public NvidiaDriverInfo Info { get; set; }
+        public EchecNvidia Echec { get; set; }
+        public string Detail { get; set; }
+    }
+
     /// <summary>
     /// Recherche de la dernière version du pilote GeForce par l'accès NVIDIA non documenté (lookupValueSearch.aspx puis
-    /// AjaxDriverService.php). Toute erreur renvoie null : l'interface propose alors la page officielle.
+    /// AjaxDriverService.php). Toute erreur renvoie null (ou la raison de l'échec, avec RechercherAsync) : l'interface propose alors la page officielle.
     /// </summary>
     public static class NvidiaLookup
     {
@@ -63,26 +86,49 @@ namespace GamingTweaker.Core
             catch (Exception) { return null; }
         }
 
-        /// <summary>Produits dont le nom est celui du GPU (« NVIDIA GeForce RTX 2050 » devient « GeForce RTX 2050 »), dans l'ordre de la réponse XML de lookupValueSearch.</summary>
+        /// <summary>
+        /// Produits dont le nom est celui du GPU (« NVIDIA GeForce RTX 2050 » devient « GeForce RTX 2050 »), dans l'ordre de la réponse XML
+        /// de lookupValueSearch. Si aucun nom ne correspond exactement, le nom sans suffixe de portable (« Laptop GPU », « with Max-Q Design »,
+        /// « Max-Q ») est essayé : la liste NVIDIA ne reprend pas toujours le nom renvoyé par le pilote.
+        /// </summary>
         public static List<NvidiaProduct> ParseProduits(string xml, string gpuName)
         {
+            try { return ProduitsOuErreur(xml, gpuName); }
+            catch (Exception) { return new List<NvidiaProduct>(); /* XML illisible : aucun produit */ }
+        }
+
+        /// <summary>Comme <see cref="ParseProduits"/>, mais lève l'exception si le XML est illisible.</summary>
+        private static List<NvidiaProduct> ProduitsOuErreur(string xml, string gpuName)
+        {
             var res = new List<NvidiaProduct>();
-            try
+            var nom = Regex.Replace(gpuName ?? "", @"^\s*NVIDIA\s+", "", RegexOptions.IgnoreCase).Trim();
+            if (nom.Length == 0) return res;
+            var valeurs = XDocument.Parse(xml).Descendants("LookupValue").ToList();
+            foreach (var candidat in NomsCandidats(nom))
             {
-                var nom = Regex.Replace(gpuName ?? "", @"^\s*NVIDIA\s+", "", RegexOptions.IgnoreCase).Trim();
-                if (nom.Length == 0) return res;
-                foreach (var v in XDocument.Parse(xml).Descendants("LookupValue"))
+                foreach (var v in valeurs)
                 {
                     var n = (string)v.Element("Name");
                     var pfid = (string)v.Element("Value");
                     var psid = (string)v.Attribute("ParentID");
-                    if (!string.Equals(n == null ? null : n.Trim(), nom, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.Equals(n == null ? null : n.Trim(), candidat, StringComparison.OrdinalIgnoreCase)) continue;
                     if (psid == null || pfid == null || !Regex.IsMatch(psid, @"^\d+$") || !Regex.IsMatch(pfid, @"^\d+$")) continue;
                     res.Add(new NvidiaProduct { Psid = psid, Pfid = pfid });
                 }
+                if (res.Count > 0) break;
             }
-            catch (Exception) { /* XML illisible : aucun produit */ }
             return res;
+        }
+
+        private static readonly Regex SuffixePortable = new Regex(@"\s+(Laptop\s+GPU|with\s+Max-Q\s+Design|Max-Q)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>Nom exact, puis nom sans suffixe de portable s'il en a un.</summary>
+        internal static IEnumerable<string> NomsCandidats(string nom)
+        {
+            yield return nom;
+            var court = nom;
+            while (SuffixePortable.IsMatch(court)) court = SuffixePortable.Replace(court, "").Trim();
+            if (court.Length > 0 && !string.Equals(court, nom, StringComparison.OrdinalIgnoreCase)) yield return court;
         }
 
         /// <summary>« 32.0.16.2101 » (version Windows du pilote) devient « 621.01 » (numérotation NVIDIA) ; null si le format est inattendu.</summary>
@@ -105,20 +151,56 @@ namespace GamingTweaker.Core
         /// <summary>osId : 135 = Windows 11, 57 = Windows 10 64 bits.</summary>
         public static async Task<NvidiaDriverInfo> FindLatestAsync(string gpuName, string branche, Func<string, Task<string>> get, int osId)
         {
-            try
+            return (await RechercherAsync(gpuName, branche, get, osId)).Info;
+        }
+
+        /// <summary>Comme <see cref="FindLatestAsync(string, string)"/>, avec la raison d'un échec (jamais d'exception).</summary>
+        public static Task<RechercheNvidia> RechercherAsync(string gpuName, string branche)
+        {
+            return RechercherAsync(gpuName, branche, HttpGetAsync, SystemeEstWindows11() ? 135 : 57);
+        }
+
+        /// <summary>osId : 135 = Windows 11, 57 = Windows 10 64 bits. Chaque échec est écrit dans la trace de l'application.</summary>
+        public static async Task<RechercheNvidia> RechercherAsync(string gpuName, string branche, Func<string, Task<string>> get, int osId)
+        {
+            var crd = branche == "Studio" ? 1 : 0;
+            string xml;
+            try { xml = await get(UrlProduits); }
+            catch (Exception ex) { return Echec(EchecNvidia.Reseau, "liste des produits", ex); }
+            List<NvidiaProduct> produits;
+            try { produits = ProduitsOuErreur(xml, gpuName); }
+            catch (Exception ex) { return Echec(EchecNvidia.ReponseIllisible, "liste des produits", ex); }
+            if (produits.Count == 0) return Echec(EchecNvidia.GpuInconnu, "« " + gpuName + " » absent de la liste des produits", null);
+
+            var illisible = false;
+            foreach (var p in produits)
             {
-                var crd = branche == "Studio" ? 1 : 0;
-                var produits = ParseProduits(await get(UrlProduits), gpuName);
-                foreach (var p in produits)
+                string json;
+                try
                 {
-                    var json = await get("https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid="
+                    json = await get("https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid="
                         + p.Psid + "&pfid=" + p.Pfid + "&osID=" + osId + "&languageCode=1033&beta=0&isWHQL=1&dltype=-1&dch=1&upCRD=" + crd + "&qnf=0&sort1=1&numberOfResults=1");
-                    var info = Parse(json);
-                    if (info != null) return info;
                 }
+                catch (Exception ex) { return Echec(EchecNvidia.Reseau, "recherche du pilote " + branche, ex); }
+                var info = Parse(json);
+                if (info != null) return new RechercheNvidia { Info = info };
+                if (!EstJson(json)) illisible = true;
             }
-            catch (Exception) { /* réseau ou format modifié : repli sur la page officielle */ }
-            return null;
+            return illisible
+                ? Echec(EchecNvidia.ReponseIllisible, "recherche du pilote " + branche + " : réponse inattendue", null)
+                : Echec(EchecNvidia.PiloteIntrouvable, "aucun pilote " + branche + " pour « " + gpuName + " »", null);
+        }
+
+        private static bool EstJson(string texte)
+        {
+            try { JObject.Parse(texte ?? ""); return true; }
+            catch (Exception) { return false; }
+        }
+
+        private static RechercheNvidia Echec(EchecNvidia raison, string contexte, Exception ex)
+        {
+            TraceAppli.Erreur("Recherche du pilote NVIDIA (" + contexte + ")", ex);
+            return new RechercheNvidia { Echec = raison, Detail = ex == null ? null : ex.Message };
         }
 
         private static bool SystemeEstWindows11()

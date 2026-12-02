@@ -150,12 +150,12 @@ namespace GamingTweaker.Core
             if (irq != null) irq.Dispose();
             if (cpu != null) cpu.Dispose();
             if (echCpu.Count > 0) s.Cpu = Math.Round(echCpu.Average(), 2);
-            try { s.Demarrage = ProgrammesDemarrage.Compter(); } catch (Exception) { }
+            try { s.Demarrage = ProgrammesDemarrage.Compter(); } catch (Exception ex) { TraceAppli.Erreur("Mesures : programmes au démarrage", ex); }
             if (echDpc.Count > 0) { s.DpcTime = Math.Round(echDpc.Average(), 3); s.InterruptTime = Math.Round(echIrq.Average(), 3); }
             else if (s.Note == null) s.Note = "Aucun échantillon de compteur.";
 
-            try { foreach (var sc in ServiceController.GetServices()) using (sc) if (sc.Status == ServiceControllerStatus.Running) s.Services++; } catch (Exception) { }
-            try { foreach (var p in Process.GetProcesses()) { s.Processus++; p.Dispose(); } } catch (Exception) { }
+            try { foreach (var sc in ServiceController.GetServices()) using (sc) if (sc.Status == ServiceControllerStatus.Running) s.Services++; } catch (Exception ex) { TraceAppli.Erreur("Mesures : services en cours", ex); }
+            try { foreach (var p in Process.GetProcesses()) { s.Processus++; p.Dispose(); } } catch (Exception ex) { TraceAppli.Erreur("Mesures : processus", ex); }
             s.RamDisponibleMo = RamDisponibleMo();
             if (progress != null) progress.Report(100);
             return s;

@@ -60,7 +60,7 @@ namespace GamingTweaker.Core
                     else PowerShellLanceur.AttendreFlux(p);
                 }
             }
-            catch (Exception) { /* échec de lancement : tout reste null */ }
+            catch (Exception ex) { TraceAppli.Erreur("Estimation : lancement de PowerShell", ex); /* échec de lancement : tout reste null */ }
             finally { if (script != null) script.Dispose(); }
             lock (res) return new Dictionary<string, long?>(res);
         }

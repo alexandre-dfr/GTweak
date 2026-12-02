@@ -368,6 +368,8 @@ namespace GamingTweaker.Tests
             CapturerVuesAvancees(d);
 
             var prev = new PreviewWindow(vm); Prepare(prev, 1000, 680); prev.Show(); Pump(d);
+            // Le script est construit hors du thread de l'interface : attendre qu'il soit affiché (5 s au plus).
+            for (int k = 0; k < 50 && prev.Script.Text.StartsWith("Génération"); k++) { Thread.Sleep(100); Pump(d); }
             Capture(prev, "10-apercu"); prev.Close();
 
             var run = new RunWindow(vm); bool runFerme = false, mainFerme = false; run.Closed += (a, b) => runFerme = true; win.Closed += (a, b) => mainFerme = true;

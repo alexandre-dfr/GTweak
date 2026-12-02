@@ -390,5 +390,14 @@ namespace GamingTweaker.Tests
             Assert.StartsWith("#", t);
             Assert.Contains("déjà appliquées ou ignorées ne seront pas exécutées", t.Substring(0, 400));
         }
+
+        [Fact]
+        public async System.Threading.Tasks.Task Le_script_de_l_apercu_construit_hors_du_thread_de_l_interface_est_le_meme()
+        {
+            Cocher("opt.sur");
+            var asynchrone = await vm.BuildPreviewScriptAsync();
+            Assert.Equal(vm.BuildPreviewScript(), asynchrone);
+            Assert.Equal(vm.BuildExportScript(), MainViewModel.EnTeteExport(asynchrone));
+        }
     }
 }

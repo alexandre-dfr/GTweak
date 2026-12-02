@@ -79,7 +79,7 @@ namespace GamingTweaker.Core
                             st = parts[3] == "Applied" ? DetectState.Applied : parts[3] == "NotApplied" ? DetectState.NotApplied : DetectState.Unknown;
                             res[parts[2]] = st;
                         }
-                        if (auFil != null) { try { auFil(parts[2], st); } catch (Exception) { } }
+                        if (auFil != null) { try { auFil(parts[2], st); } catch (Exception ex) { TraceAppli.Erreur("Détection : suivi de l'avancement", ex); } }
                     };
                     p.ErrorDataReceived += (s, e) => { };
                     p.Start();

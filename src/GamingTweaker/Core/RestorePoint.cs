@@ -89,6 +89,7 @@ namespace GamingTweaker.Core
 
         private static Essai Tenter(string description)
         {
+            ThreadInterface.InterdireAttente("création du point de restauration");
             long avant = DernierNumero();
             uint code;
             bool fini;

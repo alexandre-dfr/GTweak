@@ -100,7 +100,7 @@ namespace GamingTweaker.Lists
                         res.Add(new StartupRaw { Scope = scope, Kind = kind, Name = n, Command = Convert.ToString(k.GetValue(n)), Approved = Approuve(hive, kind, n) });
                 }
             }
-            catch (Exception) { /* clé illisible : ignorée */ }
+            catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("Programmes au démarrage : clé du registre illisible", ex); /* clé illisible : ignorée */ }
         }
 
         private static void Dossier(List<StartupRaw> res, RegistryKey hive, string scope, string dossier)
@@ -111,7 +111,7 @@ namespace GamingTweaker.Lists
                 foreach (var f in Directory.GetFiles(dossier).Where(x => !string.Equals(Path.GetFileName(x), "desktop.ini", StringComparison.OrdinalIgnoreCase)))
                     res.Add(new StartupRaw { Scope = scope, Kind = "StartupFolder", Name = Path.GetFileName(f), Command = f, Approved = Approuve(hive, "StartupFolder", Path.GetFileName(f)) });
             }
-            catch (Exception) { /* dossier illisible : ignoré */ }
+            catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("Programmes au démarrage : dossier illisible", ex); /* dossier illisible : ignoré */ }
         }
     }
 

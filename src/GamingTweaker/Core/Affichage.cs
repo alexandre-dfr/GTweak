@@ -71,7 +71,7 @@ namespace GamingTweaker.Core
                             if (p != null) res.Add(new PlageEcran { Nom = NomEdid(edid) ?? chemin.Split('\\').Skip(1).FirstOrDefault(), HzMin = p.Item1, HzMax = p.Item2 });
                         }
                     }
-                    catch (Exception) { }
+                    catch (Exception ex) { TraceAppli.Erreur("Affichage : EDID illisible", ex); }
                 }
             return res;
         }

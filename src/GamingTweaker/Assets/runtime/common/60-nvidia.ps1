@@ -16,24 +16,59 @@ function Get-GTNvidiaSmi {
     return $null
 }
 
-# Derniere version du pilote pour ce GPU (branche GameReady ou Studio) : @{ Version; Url } ou $null si la recherche echoue.
-function Get-GTNvidiaLatest([string]$GpuName, [string]$Branch) {
-    try {
-        $name = ($GpuName -replace '^NVIDIA\s+', '').Trim()
-        $os = if ((Get-GTWindowsBuild) -ge 22000) { 135 } else { 57 }
-        $crd = if ($Branch -eq 'Studio') { 1 } else { 0 }
-        $xml = [xml](Invoke-GTHttpText 'https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3')
-        foreach ($v in $xml.SelectNodes('//LookupValue')) {
-            if ($v.SelectSingleNode('Name').InnerText -ine $name) { continue }
-            $psid = $v.GetAttribute('ParentID'); $pfid = $v.SelectSingleNode('Value').InnerText
+# Noms a chercher dans la liste NVIDIA : nom exact (sans « NVIDIA »), puis sans suffixe de portable (« Laptop GPU », « with Max-Q Design »,
+# « Max-Q ») si le nom en a un, car la liste ne reprend pas toujours le nom renvoye par le pilote.
+function Get-GTNvidiaNameCandidates([string]$GpuName) {
+    $nom = ($GpuName -replace '^\s*NVIDIA\s+', '').Trim()
+    if (-not $nom) { return @() }
+    $court = $nom
+    while ($court -match '\s+(Laptop\s+GPU|with\s+Max-Q\s+Design|Max-Q)\s*$') { $court = ($court -replace '\s+(Laptop\s+GPU|with\s+Max-Q\s+Design|Max-Q)\s*$', '').Trim() }
+    if ($court -and $court -ine $nom) { return @($nom, $court) }
+    return @($nom)
+}
+
+# Produits NVIDIA (@{ Psid; Pfid }) dont le nom est celui du GPU, d'apres la reponse XML de lookupValueSearch.
+# Leve une exception si le XML est illisible ; renvoie un tableau vide si le GPU n'y figure pas.
+function Find-GTNvidiaProducts([string]$Xml, [string]$GpuName) {
+    $doc = [xml]$Xml
+    $valeurs = @($doc.SelectNodes('//LookupValue'))
+    foreach ($candidat in (Get-GTNvidiaNameCandidates $GpuName)) {
+        $res = @()
+        foreach ($v in $valeurs) {
+            $n = $v.SelectSingleNode('Name'); $val = $v.SelectSingleNode('Value')
+            if ($null -eq $n -or $null -eq $val -or $n.InnerText.Trim() -ine $candidat) { continue }
+            $psid = $v.GetAttribute('ParentID'); $pfid = $val.InnerText.Trim()
             if ($psid -notmatch '^\d+$' -or $pfid -notmatch '^\d+$') { continue }
-            $json = Invoke-GTHttpText ('https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid=' + $psid + '&pfid=' + $pfid +
-                '&osID=' + $os + '&languageCode=1033&beta=0&isWHQL=1&dltype=-1&dch=1&upCRD=' + $crd + '&qnf=0&sort1=1&numberOfResults=1')
-            $info = ConvertFrom-GTNvidiaLookup $json
-            if ($info) { return $info }
+            $res += @{ Psid = $psid; Pfid = $pfid }
         }
-    } catch { }
-    return $null
+        if ($res.Count -gt 0) { return ,$res }
+    }
+    return ,@()
+}
+
+# Derniere version du pilote pour ce GPU (branche GameReady ou Studio) : @{ Version; Url }, ou @{ Echec; Message } si la recherche echoue.
+# Echec : 'Reseau' (site injoignable), 'Reponse' (reponse inattendue), 'GpuInconnu' (absent de la liste NVIDIA) ou 'Introuvable' (aucun pilote
+# de cette branche). $Get remplace le telechargement dans les tests.
+function Get-GTNvidiaLatest([string]$GpuName, [string]$Branch, [scriptblock]$Get = { param($u) Invoke-GTHttpText $u }, [int]$OsId = 0) {
+    $os = if ($OsId -gt 0) { $OsId } elseif ((Get-GTWindowsBuild) -ge 22000) { 135 } else { 57 }
+    $crd = if ($Branch -eq 'Studio') { 1 } else { 0 }
+    try { $xml = [string](& $Get 'https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3') }
+    catch { return @{ Echec = 'Reseau'; Message = ('site NVIDIA injoignable : ' + $_.Exception.Message) } }
+    try { $produits = Find-GTNvidiaProducts $xml $GpuName }
+    catch { return @{ Echec = 'Reponse'; Message = ('liste des produits NVIDIA illisible : ' + $_.Exception.Message) } }
+    if ($produits.Count -eq 0) { return @{ Echec = 'GpuInconnu'; Message = ('« ' + $GpuName + ' » ne figure pas dans la liste des produits NVIDIA') } }
+    $illisible = $false
+    foreach ($p in $produits) {
+        try {
+            $json = [string](& $Get ('https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid=' + $p.Psid + '&pfid=' + $p.Pfid +
+                '&osID=' + $os + '&languageCode=1033&beta=0&isWHQL=1&dltype=-1&dch=1&upCRD=' + $crd + '&qnf=0&sort1=1&numberOfResults=1'))
+        } catch { return @{ Echec = 'Reseau'; Message = ('site NVIDIA injoignable : ' + $_.Exception.Message) } }
+        $info = ConvertFrom-GTNvidiaLookup $json
+        if ($info) { return $info }
+        try { $null = ConvertFrom-Json -InputObject $json -ErrorAction Stop } catch { $illisible = $true }
+    }
+    if ($illisible) { return @{ Echec = 'Reponse'; Message = 'réponse inattendue du site NVIDIA (le service a probablement changé)' } }
+    return @{ Echec = 'Introuvable'; Message = ('aucun pilote ' + $Branch + ' publié par NVIDIA pour ce GPU sur cette version de Windows') }
 }
 
 # Dossier de telechargement reserve aux administrateurs : %ProgramFiles%\GamingTweaker\Telechargements, ou un utilisateur standard

@@ -30,7 +30,7 @@ namespace GamingTweaker.Lists
                     foreach (System.Management.ManagementObject o in s.Get())
                         res.Add(new GpuInfo { Name = Convert.ToString(o["Name"]), DriverVersion = Convert.ToString(o["DriverVersion"]) });
             }
-            catch (Exception) { /* WMI indisponible : aucun GPU connu */ }
+            catch (Exception ex) { GamingTweaker.Core.TraceAppli.Erreur("GPU : lecture WMI", ex); /* WMI indisponible : aucun GPU connu */ }
             return res;
         }
     }
@@ -45,12 +45,29 @@ namespace GamingTweaker.Lists
         public const string LienIntel = "https://www.intel.fr/content/www/fr/fr/download-center/home.html";
 
         private readonly IGpuSource source;
-        private readonly Func<string, string, Task<NvidiaDriverInfo>> chercher;
+        private readonly Func<string, string, Task<RechercheNvidia>> chercher;
 
         public GpuDriverProvider(IGpuSource source = null, Func<string, string, Task<NvidiaDriverInfo>> chercher = null)
         {
             this.source = source ?? new WmiGpuSource();
-            this.chercher = chercher ?? NvidiaLookup.FindLatestAsync;
+            if (chercher == null) this.chercher = NvidiaLookup.RechercherAsync;
+            else this.chercher = async (n, b) =>
+            {
+                var info = await chercher(n, b);
+                return new RechercheNvidia { Info = info, Echec = info == null ? EchecNvidia.Reseau : EchecNvidia.Aucun };
+            };
+        }
+
+        private GpuDriverProvider(IGpuSource source, Func<string, string, Task<RechercheNvidia>> rechercher, bool _)
+        {
+            this.source = source ?? new WmiGpuSource();
+            this.chercher = rechercher ?? NvidiaLookup.RechercherAsync;
+        }
+
+        /// <summary>Tests : recherche factice qui donne la raison de l'échec.</summary>
+        internal static GpuDriverProvider AvecRecherche(IGpuSource source, Func<string, string, Task<RechercheNvidia>> rechercher)
+        {
+            return new GpuDriverProvider(source, rechercher, true);
         }
 
         public string ListId { get { return "pilote"; } }
@@ -70,13 +87,12 @@ namespace GamingTweaker.Lists
             if (nv != null)
             {
                 var installee = NvidiaLookup.VersionNvidiaDepuisWindows(nv.DriverVersion) ?? nv.DriverVersion ?? "inconnue";
-                var gr = await chercher(nv.Name, "GameReady");
-                var st = await chercher(nv.Name, "Studio");
-                res.Add(Entree("GameReady", "Game Ready (recommandé pour les jeux)", gr, installee));
-                res.Add(Entree("Studio", "Studio (création de contenu, plus stable)", st, installee));
+                var gr = await chercher(nv.Name, "GameReady") ?? new RechercheNvidia { Echec = EchecNvidia.Reseau };
+                var st = await chercher(nv.Name, "Studio") ?? new RechercheNvidia { Echec = EchecNvidia.Reseau };
+                res.Add(Entree("GameReady", "Game Ready (recommandé pour les jeux)", gr.Info, installee));
+                res.Add(Entree("Studio", "Studio (création de contenu, plus stable)", st.Info, installee));
                 notes.Add(nv.Name + " : pilote installé " + installee + ".");
-                if (gr == null && st == null)
-                    notes.Add("La recherche automatique de la dernière version a échoué (accès NVIDIA indisponible ou modifié). Téléchargez le pilote depuis la page officielle.");
+                if (gr.Info == null && st.Info == null) notes.Add(MessageEchec(nv.Name, gr.Echec == EchecNvidia.PiloteIntrouvable ? st : gr));
                 Lien = NvidiaLookup.PageOfficielle;
             }
             else if (gpus.Count == 0) notes.Add("Aucun GPU détecté.");
@@ -91,6 +107,24 @@ namespace GamingTweaker.Lists
             }
             Message = string.Join(" ", notes);
             return res;
+        }
+
+        /// <summary>Message affiché quand aucune branche n'a de version : la cause dit à l'utilisateur s'il peut réessayer ou non.</summary>
+        internal static string MessageEchec(string gpu, RechercheNvidia r)
+        {
+            const string Repli = " Téléchargez le pilote depuis la page officielle.";
+            var detail = string.IsNullOrWhiteSpace(r.Detail) ? "" : " (" + r.Detail.Trim() + ")";
+            switch (r.Echec)
+            {
+                case EchecNvidia.GpuInconnu:
+                    return "La recherche automatique a échoué : « " + gpu + " » ne figure pas dans la liste des produits NVIDIA." + Repli;
+                case EchecNvidia.PiloteIntrouvable:
+                    return "La recherche automatique a échoué : NVIDIA ne propose aucun pilote Game Ready ni Studio pour ce GPU sur cette version de Windows." + Repli;
+                case EchecNvidia.ReponseIllisible:
+                    return "La recherche automatique a échoué : réponse inattendue du site NVIDIA (le service a probablement changé)" + detail + "." + Repli;
+                default:
+                    return "La recherche automatique de la dernière version a échoué : site NVIDIA injoignable" + detail + ". Vérifiez la connexion, ou téléchargez le pilote depuis la page officielle.";
+            }
         }
 
         private static ListEntry Entree(string cle, string titre, NvidiaDriverInfo info, string installee)

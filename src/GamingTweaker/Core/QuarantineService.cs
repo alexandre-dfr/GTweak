@@ -131,7 +131,7 @@ namespace GamingTweaker.Core
                         try { res[Path.GetFullPath(apres)] = new Origine { Avant = avant, Item = e.Item, Journal = j }; } catch (Exception) { }
                     }
                 }
-                catch (InvalidDataException) { }
+                catch (InvalidDataException ex) { TraceAppli.Erreur("Quarantaine : journal douteux ignoré", ex); }
             }
             return res;
         }
