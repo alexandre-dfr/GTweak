@@ -12,7 +12,7 @@ Ensuite :
 
 1. Copiez `GamingTweaker.exe` où vous voulez, par exemple sur une clé USB. C'est le seul fichier : aucune dépendance, aucun fichier de configuration (.NET Framework 4.8 est déjà dans Windows 10 1903+ et Windows 11).
 2. Double-cliquez : Windows demande les droits administrateur (obligatoire pour modifier le système).
-3. Cochez les options, cliquez sur **Aperçu** pour voir exactement ce qui sera fait, puis sur **LANCER**. Au premier lancement, un encadré de l'accueil résume ces étapes (bouton « Compris » pour le masquer, « Réafficher le guide » dans Paramètres).
+3. Cochez les options, cliquez sur **Aperçu** (Ctrl+Entrée) pour voir exactement ce qui sera fait, puis sur **LANCER**. Autres raccourcis : Ctrl+F (rechercher une option), Ctrl+S (enregistrer la sélection en profil), Ctrl+O (importer un profil). Au premier lancement, un encadré de l'accueil résume ces étapes (bouton « Compris » pour le masquer, « Réafficher le guide » dans Paramètres).
 
 Pendant l'exécution, la fenêtre indique l'option en cours, « Option 3 sur 12 » avec une barre de progression, et le temps écoulé. L'aperçu signale les options déjà en place (elles ne seront pas réexécutées). À la fin, les options appliquées sont décochées, pour qu'un second « LANCER » ne refasse pas un nettoyage ou des mises à jour ; celles en échec ou non exécutées restent cochées, prêtes à être relancées une fois la cause corrigée (« Recharger » recoche le profil chargé).
 
@@ -103,7 +103,7 @@ Les réglages sont dans `compteur.json`, dans le dossier de la machine.
 Le menu **Profil ▾** de la barre du bas (qui regroupe aussi Enregistrer, Recharger et Planifier) propose :
 
 - **Exporter la sélection…** : enregistre ce qui est coché dans un fichier `.json` de votre choix (par défaut sur le Bureau).
-- **Importer un profil…** : sur l'autre PC, choisissez ce fichier. Il est vérifié comme un profil enregistré (version, identifiants d'options, noms d'éléments), puis réécrit dans le dossier des profils et chargé. Les options Risqué demandent la même confirmation qu'au chargement. Si un profil du même nom existe, l'appli demande avant de le remplacer. Un nom de profil intégré reçoit le suffixe « (importé) ».
+- **Importer un profil…** (Ctrl+O) : sur l'autre PC, choisissez ce fichier. Il est vérifié comme un profil enregistré (version, identifiants d'options, noms d'éléments). Avant l'import, l'appli liste les options qu'il coche en plus et celles qu'il décoche par rapport à la sélection actuelle ; sur « Non », rien n'est importé. Il est ensuite réécrit dans le dossier des profils et chargé. Les options Risqué demandent la même confirmation qu'au chargement. Si un profil du même nom existe, l'appli demande avant de le remplacer. Un nom de profil intégré reçoit le suffixe « (importé) ».
 
 Comme tout profil, le fichier ne contient que des identifiants d'options et des noms d'éléments, jamais de commande. Les options incompatibles avec l'autre PC sont ignorées et signalées.
 
@@ -133,6 +133,8 @@ Le menu « Diagnostic » (lecture seule) repère ce qui bride réellement les pe
 Historique > Mesures : un relevé de 30 s (temps DPC et d'interruptions, processeur au repos, services, processus, mémoire disponible, programmes au démarrage). Faites-en un avant d'optimiser et un après, puis « Avant / après » (les deux relevés les plus récents, ou les deux que vous avez cochés) : chaque mesure est marquée « mieux », « moins bien » ou « stable ».
 
 **En jeu** (même écran) : lancez votre jeu, cliquez sur **Mesurer une partie (60 s)** et revenez dans le jeu. La mesure commence 10 s plus tard et relève pendant 60 s les FPS moyens, le « 1 % bas » (fluidité), le pire « 1 % bas » (saccades) et la charge du processeur et de la carte graphique de la fenêtre au premier plan, par la même source que le compteur en jeu (événements de Windows, rien d'injecté). Faites-en une avant d'optimiser et une après, sur la même scène et avec les mêmes réglages graphiques, puis **Comparer les parties** : la dernière partie est comparée à la précédente du même jeu ; un écart de moins de 3 % est jugé stable (bruit d'une partie à l'autre). Une mesure où le jeu n'a pas été au premier plan au moins 80 % du temps est signalée incomplète.
+
+**Exporter** : le bouton « Exporter… » enregistre la comparaison affichée (relevés ou parties) en page HTML autonome, sur le Bureau par défaut, pour la garder ou la partager. Elle ne contient que le texte de la comparaison et la version de l'appli.
 
 **Effet d'une session** : si une partie a été mesurée avant un LANCER qui applique des optimisations, la fin de l'exécution rappelle de mesurer la même scène après. Le rapport de la session (Historique > Sessions) affiche alors la comparaison des deux parties du même jeu (la dernière mesurée avant la session, la première après, et avant la session suivante).
 
@@ -164,7 +166,7 @@ Chaque modification réversible est notée dans un journal. Un journal applicati
 
 ## Routine planifiée
 
-**Profil ▾ > Planifier une routine hebdomadaire…** crée la tâche hebdomadaire `\GamingTweaker\Routine` qui applique le profil choisi sans interface (`GamingTweaker.exe --profile <fichier> --silent`). Codes de sortie : 0 = tout est appliqué ou ignoré, 1 = au moins un échec, 2 = exécution impossible. Pour vérifier une routine sans rien modifier : `GamingTweaker.exe --profile <fichier> --dry-run` (en administrateur) affiche les options du profil dans l'ordre d'exécution, avec leur état sur ce PC (à appliquer, déjà en place, inconnu) et les avertissements ; aucune session, aucun point de restauration. **Supprimer la routine** retire la tâche. Les données de la routine sont dans le dossier de données protégé de GamingTweaker, dossier protégé (propriétaire Administrateurs).
+**Profil ▾ > Planifier une routine hebdomadaire…** crée la tâche hebdomadaire `\GamingTweaker\Routine` qui applique le profil choisi sans interface (`GamingTweaker.exe --profile <fichier> --silent`). Codes de sortie : 0 = tout est appliqué ou ignoré, 1 = au moins un échec, 2 = exécution impossible. Une routine terminée avec un échec, ou interrompue, est signalée une fois dans le bandeau de l'accueil à l'ouverture suivante de l'appli. Pour vérifier une routine sans rien modifier : `GamingTweaker.exe --profile <fichier> --dry-run` (en administrateur) affiche les options du profil dans l'ordre d'exécution, avec leur état sur ce PC (à appliquer, déjà en place, inconnu) et les avertissements ; aucune session, aucun point de restauration. **Supprimer la routine** retire la tâche. Les données de la routine sont dans le dossier de données protégé de GamingTweaker, dossier protégé (propriétaire Administrateurs).
 
 ## Désinstaller
 

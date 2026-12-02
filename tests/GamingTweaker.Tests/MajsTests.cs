@@ -180,7 +180,7 @@ namespace GamingTweaker.Tests
                 + "function Save-GTDownload { param([string]$Url, [string]$Dest, [long]$MaxBytes, [int]$TimeoutSec) Add-Content -LiteralPath " + Q(log) + " -Value 'download'; Set-Content -LiteralPath $Dest -Value 'MZ' }\r\n"
                 + "function Get-AuthenticodeSignature { [CmdletBinding()] param([string]$LiteralPath) $dest = $LiteralPath; Add-Content -LiteralPath " + Q(log) + " -Value ('verif ' + $(" + sub + ")); "
                 + "[pscustomobject]@{ Status = " + (signatureValide ? "'Valid'" : "'NotSigned'") + "; SignerCertificate = [pscustomobject]@{ Subject = 'CN=NVIDIA Corporation' } } }\r\n"
-                + "function Start-Process { [CmdletBinding()] param([string]$FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $dest = $FilePath; Add-Content -LiteralPath " + Q(log) + " -Value ('lancement ' + $(" + sub + ") + ' ' + ($ArgumentList -join ' ')); [pscustomobject]@{ ExitCode = 0 } }\r\n";
+                + "function Start-Process { [CmdletBinding()] param([string]$FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $dest = $FilePath; Add-Content -LiteralPath " + Q(log) + " -Value ('lancement ' + $(" + sub + ") + ' ' + ($ArgumentList -join ' ')); $o = [pscustomobject]@{ ExitCode = 0; Id = 0 }; $o | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { $true }; $o }\r\n";
         }
 
         [Fact] public void L_ACL_du_dossier_de_telechargement_est_reservee_aux_administrateurs_et_a_SYSTEM()

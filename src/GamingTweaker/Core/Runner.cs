@@ -99,7 +99,9 @@ namespace GamingTweaker.Core
                         return true;
                     }
                 }
-                proc.WaitForExit(); // vide les flux asynchrones
+                // Vide les flux asynchrones, borné : un processus enfant encore ouvert qui a hérité de la sortie la garderait ouverte
+                // et WaitForExit() sans délai bloquerait la fenêtre d'exécution sans fin (le bouton Annuler n'agit plus ici).
+                PowerShellLanceur.AttendreFlux(proc);
                 exitCode = proc.ExitCode;
                 if (ct.IsCancellationRequested) { cancelled = true; return false; }
                 return state.MarkCurrentDied(exitCode);

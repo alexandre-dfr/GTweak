@@ -169,6 +169,19 @@ namespace GamingTweaker
                         try { SystemExe.OuvrirUrl(PaquetSupport.AdresseIssue); } catch (Exception ex) { TraceAppli.Erreur("rapport pour le support : navigateur", ex); }
                     }
                 },
+                ChoisirDestinationComparaison = nom =>
+                {
+                    var d = new Microsoft.Win32.SaveFileDialog
+                    {
+                        Title = "Exporter la comparaison", FileName = nom, DefaultExt = ".html", Filter = "Page web (*.html)|*.html",
+                        InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    };
+                    return d.ShowDialog(fenetre) == true ? d.FileName : null;
+                },
+                ApresExportComparaison = chemin =>
+                {
+                    try { SystemExe.MontrerDansExplorateur(chemin); } catch (Exception ex) { TraceAppli.Erreur("export de la comparaison : explorateur", ex); }
+                },
                 ApresDesinstallation = () =>
                 {
                     // Le dossier de données vient d'être supprimé : le journal applicatif ne doit pas le recréer.

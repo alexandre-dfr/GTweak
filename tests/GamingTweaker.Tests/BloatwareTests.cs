@@ -483,7 +483,7 @@ namespace GamingTweaker.Tests
             lancements = Path.Combine(tmp, "start.log");
             return "$env:LOCALAPPDATA = " + Q(local) + "; $env:ProgramFiles = " + Q(pf) + "; ${env:ProgramFiles(x86)} = " + Q(Path.Combine(tmp, "pf86")) + "; $GT_OneDriveSetupRoot = " + Q(win) + "\r\n"
                  + "function Get-Process { [CmdletBinding()] param([string]$Name) }\r\n"
-                 + "function Start-Process { [CmdletBinding()] param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru) Add-Content -LiteralPath " + Q(lancements) + " -Value ($FilePath + ' ' + $ArgumentList); [pscustomobject]@{ ExitCode = 0 } }\r\n";
+                 + "function Start-Process { [CmdletBinding()] param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru) Add-Content -LiteralPath " + Q(lancements) + " -Value ($FilePath + ' ' + $ArgumentList); $o = [pscustomobject]@{ ExitCode = 0; Id = 0 }; $o | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { $true }; $o }\r\n";
         }
 
         [Fact] public void OneDriveSetup_exe_seul_ne_signifie_pas_que_OneDrive_est_installe()

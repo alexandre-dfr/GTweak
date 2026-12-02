@@ -145,6 +145,52 @@ namespace GamingTweaker.Ui
             Comparaison = MesuresJeu.Comparer(a, b);
         }
 
+        // ---------- Export de la comparaison ----------
+
+        private ICommand exporterComparaisonCommand;
+        /// <summary>Choix du fichier (nom proposé → chemin choisi, null : abandon) ; remplaçable dans les tests.</summary>
+        public Func<string, string> ChoisirDestinationComparaison { get; set; }
+        /// <summary>Après l'export : ouvre la page (navigateur par défaut).</summary>
+        public Action<string> ApresExportComparaison { get; set; }
+
+        public ICommand ExporterComparaisonCommand
+        {
+            get
+            {
+                return exporterComparaisonCommand ?? (exporterComparaisonCommand =
+                    new RelayCommand(_ => ExporterComparaison(), _ => PeutExporterComparaison));
+            }
+        }
+
+        /// <summary>Vrai quand la zone contient une vraie comparaison (pas un simple conseil « Faites un relevé… »).</summary>
+        public bool PeutExporterComparaison { get { return Comparaison.IndexOf("Bilan :", StringComparison.Ordinal) >= 0; } }
+
+        /// <summary>Enregistre la comparaison affichée en page HTML (sur le Bureau par défaut). Renvoie le chemin écrit, ou null.</summary>
+        public string ExporterComparaison()
+        {
+            if (!PeutExporterComparaison) { Message = "Lancez d'abord une comparaison (« Avant / après » ou « Comparer les parties »)."; return null; }
+            var maintenant = DateTime.Now;
+            var nom = ExportComparaison.NomFichier(maintenant);
+            var destination = ChoisirDestinationComparaison == null
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), nom)
+                : ChoisirDestinationComparaison(nom);
+            if (string.IsNullOrEmpty(destination)) return null;
+            try
+            {
+                File.WriteAllText(destination, ExportComparaison.Html(Comparaison, VersionAppli.Texte, maintenant), new UTF8Encoding(false));
+                Message = "Comparaison exportée : " + destination;
+                var apres = ApresExportComparaison;
+                if (apres != null) apres(destination);
+                return destination;
+            }
+            catch (Exception ex)
+            {
+                TraceAppli.Erreur("export de la comparaison", ex);
+                Message = "Export de la comparaison impossible : " + ex.Message;
+                return null;
+            }
+        }
+
         private static string Signe(long v) { return (v > 0 ? "+" : "") + v.ToString(CultureInfo.CurrentCulture); }
     }
 }

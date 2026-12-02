@@ -19,6 +19,9 @@ namespace GamingTweaker.Core
     /// </summary>
     public static class ProcessusBorne
     {
+        /// <summary>Attente maximale des sorties après la fin du processus (remplaçable par les tests).</summary>
+        internal static int DelaiFluxMs = 5000;
+
         /// <summary>
         /// Exécute <paramref name="psi"/> (RedirectStandardOutput et RedirectStandardError requis). Lève TimeoutException au-delà de
         /// <paramref name="delaiMs"/> (message : « <paramref name="nom"/> n'a pas répondu à temps. ») et OperationCanceledException à l'annulation.
@@ -46,8 +49,16 @@ namespace GamingTweaker.Core
                         throw new TimeoutException(nom + " n'a pas répondu à temps.");
                     }
                 }
-                p.WaitForExit(); // vide les flux asynchrones
-                return new ResultatProcessus { CodeSortie = p.ExitCode, Sortie = sortie.Result ?? "", Erreur = err.Result ?? "" };
+                // Processus terminé : lecture des sorties bornée (un enfant encore ouvert qui a hérité des flux les garderait ouverts sans fin).
+                if (!System.Threading.Tasks.Task.WaitAll(new System.Threading.Tasks.Task[] { sortie, err }, DelaiFluxMs))
+                    TraceAppli.Ecrire(nom + " : sorties toujours ouvertes " + (DelaiFluxMs / 1000) + " s après la fin (processus enfant), lecture abandonnée");
+                PowerShellLanceur.AttendreFlux(p);
+                return new ResultatProcessus
+                {
+                    CodeSortie = p.ExitCode,
+                    Sortie = sortie.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? sortie.Result ?? "" : "",
+                    Erreur = err.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? err.Result ?? "" : "",
+                };
             }
         }
     }

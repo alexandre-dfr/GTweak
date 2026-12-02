@@ -518,11 +518,11 @@
                         </StackPanel>
                         <Button.ContextMenu>
                             <ContextMenu x:Name="MenuProfil" Placement="Top">
-                                <MenuItem Header="Enregistrer la sélection sous…" Click="Sauver_Click"><MenuItem.Icon><TextBlock Text="&#xE74E;" FontFamily="{StaticResource PoliceIcones}" FontSize="14"/></MenuItem.Icon></MenuItem>
+                                <MenuItem Header="Enregistrer la sélection sous…" InputGestureText="Ctrl+S" Click="Sauver_Click"><MenuItem.Icon><TextBlock Text="&#xE74E;" FontFamily="{StaticResource PoliceIcones}" FontSize="14"/></MenuItem.Icon></MenuItem>
                                 <MenuItem Header="Recharger le profil" Click="Recharger_Click" ToolTip="Annule les cases changées depuis le chargement du profil"><MenuItem.Icon><TextBlock Text="&#xE72C;" FontFamily="{StaticResource PoliceIcones}" FontSize="14"/></MenuItem.Icon></MenuItem>
                                 <Separator/>
                                 <MenuItem Header="Exporter la sélection (pour un autre PC)…" Click="ExporterProfil_Click"><MenuItem.Icon><TextBlock Text="&#xEDE1;" FontFamily="{StaticResource PoliceIcones}" FontSize="14"/></MenuItem.Icon></MenuItem>
-                                <MenuItem Header="Importer un profil…" Click="ImporterProfil_Click"><MenuItem.Icon><TextBlock Text="&#xE8B5;" FontFamily="{StaticResource PoliceIcones}" FontSize="14"/></MenuItem.Icon></MenuItem>
+                                <MenuItem Header="Importer un profil…" InputGestureText="Ctrl+O" Click="ImporterProfil_Click"><MenuItem.Icon><TextBlock Text="&#xE8B5;" FontFamily="{StaticResource PoliceIcones}" FontSize="14"/></MenuItem.Icon></MenuItem>
                                 <Separator/>
                                 <MenuItem Header="Planifier une routine hebdomadaire…" Click="Planifier_Click" ToolTip="{Binding Routine.EtatTexte}"><MenuItem.Icon><TextBlock Text="&#xE787;" FontFamily="{StaticResource PoliceIcones}" FontSize="14"/></MenuItem.Icon></MenuItem>
                             </ContextMenu>
@@ -530,7 +530,7 @@
                     </Button>
                 </StackPanel>
                 <TextBlock Grid.Column="4" Text="{Binding ResumeSelection}" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Margin="0,0,24,0"/>
-                <Button Grid.Column="5" Content="Aperçu" IsEnabled="{Binding AUneSelection}" Click="Apercu_Click" Margin="0,0,12,0"/>
+                <Button Grid.Column="5" Content="Aperçu" IsEnabled="{Binding AUneSelection}" Click="Apercu_Click" Margin="0,0,12,0" ToolTip="Voir exactement ce qui sera fait (Ctrl+Entrée)"/>
                 <Button Grid.Column="6" Content="LANCER" Style="{StaticResource PrimaryButton}" IsEnabled="{Binding AUneSelection}" Click="Lancer_Click"/>
             </Grid>
             </StackPanel>

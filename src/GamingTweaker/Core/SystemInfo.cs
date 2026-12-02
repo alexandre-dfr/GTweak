@@ -33,23 +33,41 @@ namespace GamingTweaker.Core
             var chassis = System.Threading.Tasks.Task.Run(() => QueryChassis());
             var batteries = System.Threading.Tasks.Task.Run(() => Query("SELECT Name FROM Win32_Battery", "Name"));
             var gestion = System.Threading.Tasks.Task.Run(() => MachineGeree.Detecter());
-            foreach (var name in processeurs.Result)
+            // Délai commun : un service WMI corrompu ou figé ne doit pas bloquer le démarrage (valeurs inconnues à la place).
+            var limite = DateTime.UtcNow + DelaiWmi;
+            foreach (var name in Attendre(processeurs, limite, "processeur"))
             {
                 var v = NormalizeVendor(name);
                 if (v != "") { facts.CpuVendor = v; break; }
             }
-            foreach (var name in cartes.Result)
+            foreach (var name in Attendre(cartes, limite, "carte graphique"))
             {
                 var v = NormalizeVendor(name);
                 if (v != "" && !facts.GpuVendors.Contains(v)) facts.GpuVendors.Add(v);
             }
-            facts.EstPortable = EstPortable(chassis.Result, batteries.Result.Count > 0);
-            facts.Gestion = gestion.Result;
+            facts.EstPortable = EstPortable(Attendre(chassis, limite, "châssis"), Attendre(batteries, limite, "batterie").Count > 0);
+            facts.Gestion = Attendre(gestion, limite, "gestion du PC");
             facts.BlocageScripts = StrategiePowerShell.Detecter();
             facts.RamGo = RamGo();
             facts.ServiceExiste = ServiceExiste;
             facts.CleExiste = CleExiste;
             return facts;
+        }
+
+        /// <summary>Délai total des lectures WMI au démarrage (remplaçable par les tests).</summary>
+        internal static TimeSpan DelaiWmi = TimeSpan.FromSeconds(15);
+
+        /// <summary>Résultat de la lecture si elle finit avant <paramref name="limite"/>, sinon liste vide (valeur inconnue), tracé pour le support.</summary>
+        internal static List<T> Attendre<T>(System.Threading.Tasks.Task<List<T>> t, DateTime limite, string quoi)
+        {
+            var reste = limite - DateTime.UtcNow;
+            try
+            {
+                if (t.Wait(reste > TimeSpan.Zero ? reste : TimeSpan.Zero)) return t.Result ?? new List<T>();
+                TraceAppli.Ecrire("Infos système : WMI sans réponse pour « " + quoi + " » après " + (int)DelaiWmi.TotalSeconds + " s, valeur inconnue");
+            }
+            catch (Exception ex) { TraceAppli.Erreur("Infos système : " + quoi, ex); }
+            return new List<T>();
         }
 
         /// <summary>Mémoire vive installée, en Go arrondis (0 si la lecture échoue).</summary>

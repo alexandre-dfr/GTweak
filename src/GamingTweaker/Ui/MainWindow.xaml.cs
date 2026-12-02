@@ -58,16 +58,36 @@ namespace GamingTweaker.Ui
             vm.Compteur.Basculer();
         }
 
-        /// <summary>Ctrl+F : recherche ; Échap dans la recherche : l'efface.</summary>
+        /// <summary>
+        /// Ctrl+F : recherche ; Échap dans la recherche : l'efface ; Ctrl+Entrée : Aperçu (puis LANCER depuis l'aperçu) ;
+        /// Ctrl+S : enregistrer la sélection en profil ; Ctrl+O : importer un profil. Rien n'est exécuté sans passer par l'aperçu.
+        /// </summary>
         private void Raccourcis(object sender, System.Windows.Input.KeyEventArgs e)
         {
-            if (e.Key == System.Windows.Input.Key.F && (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0)
+            var mods = System.Windows.Input.Keyboard.Modifiers;
+            bool ctrl = mods == System.Windows.Input.ModifierKeys.Control;
+            if (e.Key == System.Windows.Input.Key.F && (mods & System.Windows.Input.ModifierKeys.Control) != 0)
             {
                 Recherche.Focus(); Recherche.SelectAll(); e.Handled = true;
             }
             else if (e.Key == System.Windows.Input.Key.Escape && Recherche.IsKeyboardFocusWithin && !string.IsNullOrEmpty(vm.Recherche))
             {
                 vm.Recherche = ""; e.Handled = true;
+            }
+            else if (ctrl && e.Key == System.Windows.Input.Key.Enter)
+            {
+                e.Handled = true;
+                if (vm.AUneSelection) ApercuPuisExecuter();
+            }
+            else if (ctrl && e.Key == System.Windows.Input.Key.S)
+            {
+                e.Handled = true;
+                if (vm.AUneSelection) Sauver_Click(this, new RoutedEventArgs());
+            }
+            else if (ctrl && e.Key == System.Windows.Input.Key.O)
+            {
+                e.Handled = true;
+                ImporterProfil_Click(this, new RoutedEventArgs());
             }
         }
 
@@ -147,7 +167,8 @@ namespace GamingTweaker.Ui
             if (d.ShowDialog(this) != true) return;
             var err = vm.ImporterProfil(d.FileName, nom => MessageBox.Show(this,
                 "Un profil « " + nom + " » existe déjà. Le remplacer par le profil importé ?", "Importer un profil",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes,
+                texte => MessageBox.Show(this, texte, "Importer un profil", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes);
             if (err != null) MessageBox.Show(this, err, "Importer un profil", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
@@ -285,6 +306,15 @@ namespace GamingTweaker.Ui
             {
                 if (t.Status == TaskStatus.RanToCompletion && t.Result != null) vm.NouvelleVersion = t.Result;
             }, TaskScheduler.FromCurrentSynchronizationContext());
+
+            // Routine planifiée en échec depuis la dernière ouverture : signalée une fois dans le bandeau de l'accueil.
+            RoutineEnEchec routine = null;
+            try { routine = RunPipeline.DerniereRoutineEnEchec(paths.MachineDir); } catch (Exception exc) { TraceAppli.Erreur("recherche d'une routine en échec", exc); }
+            if (routine != null)
+            {
+                vm.Bandeau = (RunPipeline.TexteRoutineEnEchec(routine) + " " + vm.Bandeau).Trim();
+                RunPipeline.MarquerRoutineSignalee(paths.MachineDir, routine.SessionDir);
+            }
 
             SessionInterrompue s = null;
             try { s = RunPipeline.FindInterrupted(paths.MachineDir); } catch (Exception exc) { TraceAppli.Erreur("recherche d'une session interrompue", exc); }
