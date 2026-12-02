@@ -21,6 +21,7 @@ labels: bug
 - Carte graphique :
 
 **Fichiers utiles** (joignez-les si possible)
+- Le plus simple : **Historique > Rapport pour le support…** crée un `.zip` avec tous les fichiers ci-dessous (nom d'utilisateur et nom du PC masqués) ; joignez-le.
 - `%LOCALAPPDATA%\GamingTweaker\erreurs.log` (erreur inattendue)
 - `%LOCALAPPDATA%\GamingTweaker\demarrage.log` (l'appli se ferme sans message)
 - `report.txt` de la session (Historique > ouvrir la session)

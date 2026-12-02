@@ -8,6 +8,11 @@ Pour publier une version : renommez « Non publié » en `[X.Y.Z] - AAAA-MM-JJ`,
 
 ### Ajouts
 
+- Historique > « Rapport pour le support… » : un .zip des journaux et des 3 dernières sessions, nom d'utilisateur et nom du PC masqués, rien n'est envoyé.
+- Ligne de commande : `--profile <fichier> --dry-run` affiche ce que ferait la routine, sans rien modifier.
+- Diagnostic : pilote graphique ancien, la mise à jour NVIDIA est cochée ou la page des pilotes AMD / Intel s'ouvre ; disque presque plein, les nettoyages Sûr sont cochés.
+- Mesures en jeu : l'effet d'une session (partie avant / après) s'affiche dans son rapport, avec un rappel après LANCER.
+- Stratégie de groupe qui bloque les scripts PowerShell : signalée au démarrage et en tête du rapport.
 - PC géré par une organisation (domaine Active Directory, Microsoft Entra ID, gestion des appareils MDM) : bandeau d'avertissement au démarrage, mention dans le résumé du PC, confirmation avant de planifier une routine.
 - Mise à jour intégrée : l'avancement du téléchargement est affiché (Mo reçus, pourcentage).
 - Menu Installation : launchers, logiciels des marques, applications et composants, avec l'assistant après installation de Windows.
@@ -17,6 +22,8 @@ Pour publier une version : renommez « Non publié » en `[X.Y.Z] - AAAA-MM-JJ`,
 
 ### Corrections
 
+- Annuler pendant la création du point de restauration rend la main tout de suite (sans rien appliquer) au lieu d'attendre jusqu'à 10 min ; une annulation n'attend plus la détection.
+- Ajout de jeux au Mode Jeu automatique et mise à jour intégrée : une erreur inattendue s'affiche en message au lieu du rapport d'erreur.
 - Mise à jour intégrée : une connexion bloquée est arrêtée après 60 s sans données, une connexion lente qui avance va au bout.
 - Pilote NVIDIA : la cause d'un échec de recherche est indiquée (site injoignable, GPU inconnu, branche absente), noms de GPU de portable reconnus.
 - Veille USB et réseau, faible latence NVIDIA, point de restauration.
