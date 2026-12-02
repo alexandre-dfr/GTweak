@@ -130,6 +130,8 @@ namespace GamingTweaker.Tests
             Assert.Equal(new[] { CleTest.Value.ToXmlString(false) }, SignatureRelease.LireCles(texte).ToArray());
         }
 
+        private static string Racine() => Path.GetDirectoryName(Path.GetDirectoryName(Helpers.Couverture.Chemin()));
+
         [Fact]
         public void Les_cles_du_depot_sont_toutes_valides()
         {
