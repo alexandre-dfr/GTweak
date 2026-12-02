@@ -1,0 +1,56 @@
+# Nouveautés
+
+Changements visibles pour l'utilisateur, version par version. La section d'une version est reprise dans les notes de sa release GitHub, ouvertes par le bouton « Nouveautés » de l'appli.
+
+Pour publier une version : renommez « Non publié » en `[X.Y.Z] - AAAA-MM-JJ`, mettez la même `<Version>` dans `src/GamingTweaker/GamingTweaker.csproj`, puis fusionnez dans `main`. Un test vérifie que la version du projet a sa section.
+
+## [Non publié]
+
+### Ajouts
+
+- PC géré par une organisation (domaine Active Directory, Microsoft Entra ID, gestion des appareils MDM) : bandeau d'avertissement au démarrage, mention dans le résumé du PC, confirmation avant de planifier une routine.
+- Mise à jour intégrée : l'avancement du téléchargement est affiché (Mo reçus, pourcentage).
+- Menu Installation : launchers, logiciels des marques, applications et composants, avec l'assistant après installation de Windows.
+- Bloatware : WhatsApp, LinkedIn, Adobe Express et les autres applis promues de Windows 11.
+- Nettoyage et mises à jour : état « Fait depuis le démarrage » ou « À faire ».
+- Exécution : progression réelle (« Option 3 sur 12 »), options déjà en place signalées dans l'aperçu, options appliquées décochées après LANCER.
+
+### Corrections
+
+- Mise à jour intégrée : une connexion bloquée est arrêtée après 60 s sans données, une connexion lente qui avance va au bout.
+- Pilote NVIDIA : la cause d'un échec de recherche est indiquée (site injoignable, GPU inconnu, branche absente), noms de GPU de portable reconnus.
+- Veille USB et réseau, faible latence NVIDIA, point de restauration.
+
+### Avertissements
+
+- Installation de PawnIO (températures du processeur) : prévient que la cohabitation avec les anti-triche noyau (Vanguard, FACEIT, EAC, BattlEye, Javelin) n'est pas vérifiée.
+- « Accès des applis aux données personnelles bloqué » : prévient que l'effet sur l'installation des jeux Game Pass n'est pas vérifié.
+
+## [0.9.3] - 2026-11-24
+
+### Ajouts
+
+- Historique > Mesures : mesure d'une partie (FPS, 1 % bas) avant et après les réglages.
+- Compteur : alerte quand des réglages ont été rétablis ; température du processeur suspendue pendant un anti-triche.
+- Désinstallation depuis l'Historique, avec « Tout restaurer » proposé avant de supprimer les journaux.
+- Noms pour les lecteurs d'écran (accessibilité), interface adaptée aux petits écrans.
+- Propriétés de l'exe renseignées (version, description).
+
+### Corrections
+
+- Point de restauration créé par WMI directement, avec sa progression ; point de restauration avant la mise à jour des pilotes.
+- Processus externes bornés en durée partout.
+
+## [0.9.2] - 2026-11-23
+
+### Ajouts
+
+- Mise à jour intégrée, vérifiée par signature, sans invite de sécurité.
+- Rapport de fin d'exécution lisible, démarrage plus rapide.
+- L'exe retire lui-même sa marque « téléchargé depuis Internet » : l'avertissement SmartScreen n'apparaît qu'une fois.
+- Compteur en jeu (FPS, CPU, GPU, RAM), Mode Jeu, diagnostic jeu, partage de profils.
+
+### Corrections
+
+- Compteur : plus de plantage à l'arrêt.
+- Mise à jour : remplacement de l'exe fiable quand il n'est pas sur le lecteur du dossier courant.

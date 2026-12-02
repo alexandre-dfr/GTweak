@@ -30,7 +30,7 @@ Unblock-File "$env:USERPROFILE\Downloads\GamingTweaker.exe"
 
 - **Sinon** : « Informations complémentaires » puis « Exécuter quand même », une seule fois. GamingTweaker retire alors lui-même cette marque de son exe : l'avertissement ne revient plus aux lancements suivants (une nouvelle version téléchargée le provoque une fois de plus).
 
-La fenêtre d'autorisation administrateur affiche « Éditeur : inconnu » pour la même raison ; seule une signature de l'exe change ce texte.
+La fenêtre d'autorisation administrateur affiche « Éditeur : inconnu » pour la même raison ; seule une signature de l'exe change ce texte. Les pistes pour signer l'exe sont décrites dans [docs/signature.md](docs/signature.md).
 
 Seules les options utiles à ce PC sont affichées : une option réservée à une autre version de Windows (Recall et Click To Do demandent Windows 11 24H2), à une autre carte graphique, ou à un logiciel absent (Office, Brave, Chrome, Firefox, Steam, Epic Games) n'apparaît pas.
 
@@ -44,6 +44,7 @@ Le meilleur moment est juste après l'installation de Windows, dans cet ordre : 
 - Une faille de sécurité se signale en privé (voir [.github/SECURITY.md](.github/SECURITY.md)), jamais dans une issue publique.
 - Le catalogue ne touche à aucune protection de sécurité (Defender, Spectre/Meltdown, VBS, BitLocker, Windows Update) et ne contient que des réglages à effet réel en jeu ou sur l'allègement de Windows ; les réglages placebo ou de pure apparence ont été retirés (voir `docs/revue-code-2026-11-11.md`).
 - Un point de restauration Windows est créé avant les options réversibles, la mise à jour du pilote NVIDIA et les mises à jour de Windows (si Windows l'autorise ; sinon vous êtes prévenu).
+- Sur un PC géré par une organisation (domaine, Microsoft Entra ID, Intune ou autre MDM), un bandeau le signale : ses stratégies peuvent rétablir des réglages, et la planification d'une routine demande une confirmation.
 - Aucun redémarrage automatique : si un redémarrage est nécessaire, le rapport l'indique et la fenêtre d'exécution propose « Redémarrer maintenant », toujours après confirmation.
 - Les profils (`.json`) ne contiennent que des identifiants d'options, jamais de commande.
 - L'exe n'est pas signé : SmartScreen ou un antivirus peut le signaler. Il modifie le système, c'est normal.

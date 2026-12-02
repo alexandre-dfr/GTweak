@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
@@ -170,14 +171,21 @@ namespace GamingTweaker.Ui
             if (!v.PeutInstaller) { VoirNouvelleVersion_Click(sender, e); return; }
             if (MessageBox.Show(this, "GamingTweaker va télécharger la version " + v.Version + ", vérifier sa signature, la mettre à la place de celle-ci puis redémarrer."
                     + "\r\n\r\nVos réglages, profils et l'historique sont conservés.", "Mettre à jour", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.OK) != MessageBoxResult.OK) return;
-            string exe;
-            using (var p = Process.GetCurrentProcess()) exe = p.MainModule.FileName;
+            string exe = null;
+            vm.AvancementMiseAJour = "";
             vm.MiseAJourEnCours = true;
             MiseAJourPrete prete;
-            try { prete = await MiseAJour.InstallerAsync(v, exe); }
+            try
+            {
+                using (var p = Process.GetCurrentProcess()) exe = p.MainModule.FileName;
+                // Progress<T> est créé sur le thread de l'interface : chaque avancement y est rapporté.
+                var progression = new Progress<Avancement>(a => vm.AvancementMiseAJour = MiseAJour.DecrireAvancement(a));
+                prete = await MiseAJour.InstallerAsync(v, exe, progression: progression);
+            }
             catch (Exception ex)
             {
                 vm.MiseAJourEnCours = false;
+                vm.AvancementMiseAJour = "";
                 TraceAppli.Erreur("mise à jour intégrée", ex);
                 vm.Message = "Mise à jour impossible : " + ex.Message + " La version actuelle reste en place ; « Nouveautés » ouvre la page de téléchargement.";
                 return;
@@ -241,9 +249,19 @@ namespace GamingTweaker.Ui
         /// <summary>Contrôles de démarrage (appelés par l'application, pas par les tests).</summary>
         public const string BandeauPortable = "PC portable détecté : les options d'alimentation (plans Performances, ASPM, veille des périphériques, veille prolongée) augmentent la consommation sur batterie. Appliquez-les branché sur secteur, ou laissez-les décochées.";
 
+        /// <summary>Bandeau initial : machine gérée par une organisation puis portable (les deux peuvent s'afficher).</summary>
+        public static string BandeauDemarrage(MachineFacts facts)
+        {
+            if (facts == null) return "";
+            var parts = new List<string>();
+            if (facts.EstGeree) parts.Add(MachineGeree.Bandeau(facts.Gestion));
+            if (facts.EstPortable) parts.Add(BandeauPortable);
+            return string.Join(" ", parts);
+        }
+
         public void LancerControlesDemarrage(DataPaths paths, MachineFacts facts = null)
         {
-            if (facts != null && facts.EstPortable) vm.Bandeau = BandeauPortable;
+            vm.Bandeau = BandeauDemarrage(facts);
             Task.Run(() => ElevationCheck.SameUserAsDesktop()).ContinueWith(t =>
             {
                 if (t.Status == TaskStatus.RanToCompletion && !t.Result)

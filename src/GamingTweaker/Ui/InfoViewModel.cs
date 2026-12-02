@@ -125,7 +125,8 @@ namespace GamingTweaker.Ui
                 {
                     var veut = ConfirmerPawnIo != null && ConfirmerPawnIo(
                         "PawnIO (pilote signé, projet libre) n'est pas installé. Sans lui, les températures et la consommation du processeur ne sont pas lisibles ; "
-                        + "la carte graphique et le reste fonctionnent.\r\n\r\nL'installer maintenant (winget, ou page officielle) ?");
+                        + "la carte graphique et le reste fonctionnent.\r\n\r\n" + PawnIoInstaller.AvertissementAntiTriche
+                        + "\r\n\r\nL'installer maintenant (winget, ou page officielle) ?");
                     if (veut && InstallerPawnIo != null)
                     {
                         StatutCapteurs = "Installation de PawnIO…";

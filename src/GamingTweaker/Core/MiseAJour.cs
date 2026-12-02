@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using Newtonsoft.Json.Linq;
@@ -68,6 +69,15 @@ namespace GamingTweaker.Core
         /// fichier partiel supprimé, pour qu'une réponse anormale ne remplisse pas le disque.
         /// </summary>
         public const long TailleMaxExe = 200L * 1024 * 1024;
+
+        /// <summary>
+        /// Délai maximal sans aucun octet reçu pendant le téléchargement de l'exe. Un délai d'inactivité, et non un délai total,
+        /// laisse aller au bout une connexion lente qui avance (4G, Wi-Fi faible) mais arrête une connexion bloquée.
+        /// </summary>
+        public static readonly TimeSpan InactiviteMax = TimeSpan.FromSeconds(60);
+
+        /// <summary>Taille maximale de la réponse de l'API GitHub (description de la dernière version, quelques dizaines de Ko).</summary>
+        public const int TailleMaxReponseApi = 1024 * 1024;
 
         public const string MessageSignature = "la signature de cette version est absente ou ne correspond pas à la clé de GamingTweaker ; rien n'a été remplacé.";
         public const string MessageDossier = "le dossier de GamingTweaker est redirigé (lien ou jonction) ou a changé pendant le téléchargement ; rien n'a été remplacé. Téléchargez la version depuis « Nouveautés ».";
@@ -175,7 +185,7 @@ namespace GamingTweaker.Core
         /// lancer la nouvelle version (<see cref="Relancer"/>) avant de le libérer.
         /// </summary>
         public static async Task<MiseAJourPrete> InstallerAsync(VersionDisponible v, string exe,
-            Func<string, string, Task> telecharger = null, Func<string, Task<string>> lireSignature = null)
+            Func<string, string, Task> telecharger = null, Func<string, Task<string>> lireSignature = null, IProgress<Avancement> progression = null)
         {
             if (v == null || !v.PeutInstaller) throw new InvalidOperationException("Cette version ne publie pas d'exe signé : utilisez « Nouveautés » pour la télécharger.");
             exe = Path.GetFullPath(exe);
@@ -184,7 +194,7 @@ namespace GamingTweaker.Core
             FileStream fichier = null;
             try
             {
-                await (telecharger ?? TelechargerAsync)(v.UrlExe, nouveau).ConfigureAwait(false);
+                await (telecharger ?? ((url, dest) => TelechargerAsync(url, dest, progression)))(v.UrlExe, nouveau).ConfigureAwait(false);
                 var signature = await (lireSignature ?? LireSignatureAsync)(v.UrlSignature).ConfigureAwait(false);
 
                 fichier = OuvrirVerrouille(nouveau);
@@ -357,10 +367,12 @@ namespace GamingTweaker.Core
 
         private static void Supprimer(string f) { try { if (File.Exists(f)) File.Delete(f); } catch (Exception exc) { TraceAppli.Erreur("mise à jour : suppression impossible de " + Path.GetFileName(f), exc); } }
 
-        private static async Task TelechargerAsync(string url, string destination)
+        private static async Task TelechargerAsync(string url, string destination, IProgress<Avancement> progression)
         {
             Tls.Activer();
-            using (var c = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
+            // Le délai du client ne couvre que l'attente des en-têtes (ResponseHeadersRead) ; la lecture du corps est surveillée par
+            // CopierBorneAsync (délai d'inactivité).
+            using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(60) })
             {
                 c.DefaultRequestHeaders.UserAgent.ParseAdd("GamingTweaker/" + VersionCourante);
                 using (var r = await c.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
@@ -370,7 +382,7 @@ namespace GamingTweaker.Core
                     if (annonce.HasValue && annonce.Value > TailleMaxExe) throw new InvalidDataException(MessageTropGros(annonce.Value));
                     using (var src = await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
                     using (var dst = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                        await CopierBorneAsync(src, dst, TailleMaxExe).ConfigureAwait(false);
+                        await CopierBorneAsync(src, dst, TailleMaxExe, progression, annonce, InactiviteMax).ConfigureAwait(false);
                 }
             }
         }
@@ -378,19 +390,55 @@ namespace GamingTweaker.Core
         /// <summary>
         /// Copie <paramref name="src"/> dans <paramref name="dst"/> et lève <see cref="InvalidDataException"/> dès que plus de
         /// <paramref name="max"/> octets arrivent (un en-tête Content-Length peut manquer ou mentir). Renvoie le nombre d'octets copiés.
+        /// Avec <paramref name="inactivite"/>, lève <see cref="TimeoutException"/> si aucun octet n'arrive pendant ce délai : le flux est
+        /// alors fermé, ce qui interrompt la lecture en attente (le jeton d'annulation n'est pas toujours respecté par les flux réseau).
+        /// <paramref name="progression"/> reçoit le nombre d'octets reçus et la taille annoncée (null si inconnue).
         /// </summary>
-        public static async Task<long> CopierBorneAsync(Stream src, Stream dst, long max)
+        public static async Task<long> CopierBorneAsync(Stream src, Stream dst, long max,
+            IProgress<Avancement> progression = null, long? annonce = null, TimeSpan? inactivite = null)
         {
             var tampon = new byte[81920];
             long total = 0;
-            int n;
-            while ((n = await src.ReadAsync(tampon, 0, tampon.Length).ConfigureAwait(false)) > 0)
+            progression?.Report(new Avancement(0, annonce));
+            while (true)
             {
+                var lecture = src.ReadAsync(tampon, 0, tampon.Length);
+                if (inactivite.HasValue)
+                {
+                    using (var attente = new CancellationTokenSource())
+                    {
+                        var fin = await Task.WhenAny(lecture, Task.Delay(inactivite.Value, attente.Token)).ConfigureAwait(false);
+                        attente.Cancel();
+                        if (fin != lecture)
+                        {
+                            try { src.Dispose(); } catch (Exception) { }
+                            var _ = lecture.ContinueWith(t => { var e = t.Exception; }, TaskScheduler.Default);   // exception observée
+                            throw new TimeoutException(MessageInactivite(inactivite.Value));
+                        }
+                    }
+                }
+                var n = await lecture.ConfigureAwait(false);
+                if (n <= 0) break;
                 total += n;
                 if (total > max) throw new InvalidDataException(MessageTropGros(total));
                 await dst.WriteAsync(tampon, 0, n).ConfigureAwait(false);
+                progression?.Report(new Avancement(total, annonce));
             }
             return total;
+        }
+
+        public static string MessageInactivite(TimeSpan delai)
+        {
+            return "aucune donnée reçue depuis " + (int)delai.TotalSeconds + " s : téléchargement arrêté, rien n'a été remplacé. Vérifiez la connexion puis réessayez.";
+        }
+
+        /// <summary>Texte d'avancement du téléchargement (« 12 Mo sur 40 Mo (30 %) », ou « 12 Mo » si la taille est inconnue).</summary>
+        public static string DecrireAvancement(Avancement a)
+        {
+            var recus = (a.Recus / (1024 * 1024)) + " Mo";
+            if (!a.Total.HasValue || a.Total.Value <= 0) return recus;
+            var pct = (int)Math.Min(100, a.Recus * 100 / a.Total.Value);
+            return recus + " sur " + (a.Total.Value / (1024 * 1024)) + " Mo (" + pct + " %)";
         }
 
         private static string MessageTropGros(long taille)
@@ -415,7 +463,7 @@ namespace GamingTweaker.Core
         private static async Task<string> HttpGetAsync(string url)
         {
             Tls.Activer();
-            using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
+            using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = TailleMaxReponseApi })
             {
                 // L'API GitHub refuse les requêtes sans User-Agent ; aucun identifiant de la machine ou de l'utilisateur n'est envoyé.
                 c.DefaultRequestHeaders.UserAgent.ParseAdd("GamingTweaker/" + VersionCourante);
@@ -427,5 +475,13 @@ namespace GamingTweaker.Core
                 }
             }
         }
+    }
+
+    /// <summary>Avancement d'un téléchargement : octets reçus et taille annoncée par le serveur (null si inconnue).</summary>
+    public struct Avancement
+    {
+        public Avancement(long recus, long? total) { Recus = recus; Total = total; }
+        public long Recus { get; }
+        public long? Total { get; }
     }
 }

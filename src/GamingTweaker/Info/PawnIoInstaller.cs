@@ -9,6 +9,12 @@ namespace GamingTweaker.Info
     {
         public const string WingetId = "namazso.PawnIO";
         public const string PageOfficielle = "https://pawnio.eu/";
+        /// <summary>
+        /// La cohabitation de PawnIO avec les anti-triche noyau (Vanguard, FACEIT, EAC, BattlEye, Javelin) n'a pas été testée :
+        /// l'utilisateur en est prévenu avant l'installation (docs/revue-code-2026-11-11.md, question ouverte 3).
+        /// </summary>
+        public const string AvertissementAntiTriche = "PawnIO est un pilote noyau. Sa cohabitation avec les anti-triche noyau (Riot Vanguard, FACEIT, "
+            + "Easy Anti-Cheat, BattlEye, Javelin) n'a pas été vérifiée : si un jeu refuse de se lancer, désinstallez PawnIO (Paramètres, Applications).";
 
         public static bool IsInstalled()
         {
