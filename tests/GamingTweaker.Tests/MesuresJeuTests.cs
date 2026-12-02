@@ -138,5 +138,37 @@ namespace GamingTweaker.Tests
             vm.ComparerParties();
             Assert.Contains("FPS moyens : 100 → 130 (+30 % : mieux)", vm.Comparaison);
         }
+
+        private static MesureJeu P(string date, string jeu, double? fps) => new MesureJeu { Date = date, Jeu = jeu, FpsMoyen = fps, UnPourcentBas = fps, Couverture = 1 };
+
+        [Fact]
+        public void Effet_session_compare_la_partie_d_avant_a_la_premiere_du_meme_jeu_apres()
+        {
+            var debut = new DateTime(2026, 12, 2, 20, 0, 0);
+            var parties = new[]
+            {
+                P("2026-12-02T19:00:00", "autre", 50), P("2026-12-02T19:30:00", "jeu", 100), P("2026-12-02T19:45:00", "vide", null),
+                P("2026-12-02T20:10:00", "autre", 300), P("2026-12-02T20:20:00", "jeu", 120), P("2026-12-02T20:40:00", "jeu", 200),
+            };
+            var t = MesuresJeu.EffetSession(parties, debut, null);
+            Assert.StartsWith("Effet mesuré en jeu :", t);
+            Assert.Contains("2026-12-02T19:30:00", t);
+            Assert.Contains("2026-12-02T20:20:00", t);
+            Assert.DoesNotContain("20:40:00", t);
+            Assert.Contains("+20 %", t);
+        }
+
+        [Fact]
+        public void Effet_session_sans_partie_avant_ou_apres()
+        {
+            var debut = new DateTime(2026, 12, 2, 20, 0, 0);
+            Assert.Null(MesuresJeu.EffetSession(new[] { P("2026-12-02T21:00:00", "jeu", 100) }, debut, null));
+            Assert.Null(MesuresJeu.EffetSession(null, debut, null));
+            var t = MesuresJeu.EffetSession(new[] { P("2026-12-02T19:00:00", "jeu", 100) }, debut, null);
+            Assert.StartsWith("Effet en jeu : une partie de jeu a été mesurée avant", t);
+            // Partie mesurée après la session suivante : c'est l'effet de cette autre session, pas de celle-ci.
+            var t2 = MesuresJeu.EffetSession(new[] { P("2026-12-02T19:00:00", "jeu", 100), P("2026-12-02T23:00:00", "jeu", 150) }, debut, new DateTime(2026, 12, 2, 22, 0, 0));
+            Assert.StartsWith("Effet en jeu : une partie", t2);
+        }
     }
 }

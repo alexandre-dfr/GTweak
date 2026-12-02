@@ -239,6 +239,13 @@ namespace GamingTweaker.Core
             return new ProfilUtilisateur { Profil = profil, LocalAppData = local, AppData = Path.Combine(profil, "AppData", "Roaming"), Temp = Path.Combine(local, "Temp") };
         }
 
+        /// <summary>Dossier du profil de l'utilisateur du bureau (C:\Users\nom), ou null s'il est illisible.</summary>
+        public static string ProfilDuBureau()
+        {
+            try { var p = profilBureau.Value; return p == null ? null : p.Profil; }
+            catch (Exception) { return null; }
+        }
+
         /// <summary>Profil de l'utilisateur du bureau (sinon du compte courant) d'après HKLM\...\ProfileList\&lt;SID&gt;.</summary>
         private static ProfilUtilisateur LireProfilBureau()
         {

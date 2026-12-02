@@ -82,13 +82,46 @@ namespace GamingTweaker.Tests
             var m = new MesuresDiag { ModeJeuWindows = false, Hags = 1, CaptureArrierePlan = true, Plan = DiagnosticJeu.PlanEquilibre };
             foreach (var p in DiagnosticJeu.Analyser(m, Maintenant).Where(p => (p.Action ?? "").StartsWith("option:")))
                 Assert.Contains(p.Action.Substring(7), ids);
+            foreach (var id in DiagnosticJeu.ActionNettoyage.Substring(8).Split(','))
+                Assert.Contains(id, ids);
+            Assert.Contains(DiagnosticJeu.ActionPilote("NVIDIA GeForce RTX 4070").Value.Substring(7), ids);
+        }
+
+        [Theory]
+        [InlineData("NVIDIA GeForce RTX 4070", "option:upd.nvidia")]
+        [InlineData("AMD Radeon RX 7800 XT", GamingTweaker.Lists.GpuDriverProvider.LienAmd)]
+        [InlineData("AMD Radeon(TM) Graphics", GamingTweaker.Lists.GpuDriverProvider.LienAmd)]
+        [InlineData("Intel(R) Arc(TM) A770 Graphics", GamingTweaker.Lists.GpuDriverProvider.LienIntel)]
+        [InlineData("GPU", "menu:Mises à jour")]
+        [InlineData(null, "menu:Mises à jour")]
+        public void Pilote_ancien_action_selon_le_fabricant(string nom, string action)
+        {
+            Assert.Equal(action, DiagnosticJeu.ActionPilote(nom).Value);
+            var a = DiagnosticJeu.ActionPilote(nom).Value;
+            Assert.True(a.StartsWith("option:") || a.StartsWith("menu:") || GamingTweaker.Core.SystemExe.UrlAcceptee(a), a);
+        }
+
+        [Fact]
+        public void Action_options_coche_celles_qui_existent()
+        {
+            CatalogItem It(string id) => new CatalogItem { Id = id, Menu = "Nettoyage", Groupe = "G", Titre = "T " + id, Risque = RiskLevel.Sur, Reversible = false };
+            var vm = new GamingTweaker.Ui.MainViewModel(new[] { It("cln.temp"), It("cln.thumbs"), It("cln.autre") },
+                new MachineFacts { WindowsMajor = "11" }, new DataPaths(), its => System.Threading.Tasks.Task.FromResult(its.ToDictionary(i => i.Id, i => DetectState.NotApplied)), null, o => true);
+            vm.ExecuterActionDiagnostic("options:cln.temp,cln.inexistante,cln.thumbs");
+            Assert.Equal("Nettoyage", vm.MenuCourant);
+            Assert.True(vm.Options.Single(o => o.Id == "cln.temp").IsChecked);
+            Assert.True(vm.Options.Single(o => o.Id == "cln.thumbs").IsChecked);
+            Assert.False(vm.Options.Single(o => o.Id == "cln.autre").IsChecked);
+            Assert.Contains("2 option(s) cochée(s)", vm.Message);
+            vm.ExecuterActionDiagnostic("options:cln.inexistante");
+            Assert.Equal("Ces options ne sont pas disponibles sur ce PC.", vm.Message);
         }
 
         [Fact]
         public void Disque_plein_batterie_et_pilote_ancien()
         {
             var m = new MesuresDiag { LibreSysteme = 15L * 1073741824, TotalSysteme = 500L * 1073741824, SurBatterie = true, DatePiloteGpu = Maintenant.AddDays(-300), NomGpu = "GPU" };
-            Assert.Equal("menu:Nettoyage", Seul(m, "Disque système presque plein").Action);
+            Assert.Equal(DiagnosticJeu.ActionNettoyage, Seul(m, "Disque système presque plein").Action);
             Assert.Equal(NiveauDiag.Attention, Seul(m, "Sur batterie").Niveau);
             Assert.Equal("menu:Mises à jour", Seul(m, "Pilote graphique ancien").Action);
             m.LibreSysteme = 200L * 1073741824; m.DatePiloteGpu = Maintenant.AddDays(-20); m.SurBatterie = false;

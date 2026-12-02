@@ -44,6 +44,7 @@ Le meilleur moment est juste après l'installation de Windows, dans cet ordre : 
 - Une faille de sécurité se signale en privé (voir [.github/SECURITY.md](.github/SECURITY.md)), jamais dans une issue publique.
 - Le catalogue ne touche à aucune protection de sécurité (Defender, Spectre/Meltdown, VBS, BitLocker, Windows Update) et ne contient que des réglages à effet réel en jeu ou sur l'allègement de Windows ; les réglages placebo ou de pure apparence ont été retirés (voir `docs/revue-code-2026-11-11.md`).
 - Un point de restauration Windows est créé avant les options réversibles, la mise à jour du pilote NVIDIA et les mises à jour de Windows (si Windows l'autorise ; sinon vous êtes prévenu).
+- Si une stratégie de groupe impose une stratégie d'exécution PowerShell qui bloque les scripts (`AllSigned`, ou scripts désactivés), un bandeau le signale au démarrage et le rapport l'indique en tête : elle l'emporte sur le réglage de GamingTweaker et les options échoueraient sinon sans explication.
 - Sur un PC géré par une organisation (domaine, Microsoft Entra ID, Intune ou autre MDM), un bandeau le signale : ses stratégies peuvent rétablir des réglages, et la planification d'une routine demande une confirmation.
 - Aucun redémarrage automatique : si un redémarrage est nécessaire, le rapport l'indique et la fenêtre d'exécution propose « Redémarrer maintenant », toujours après confirmation.
 - Les profils (`.json`) ne contiennent que des identifiants d'options, jamais de commande.
@@ -125,13 +126,15 @@ Avec une carte NVIDIA, le menu Optimisation affiche un groupe « Pilote NVIDIA �
 
 ## Diagnostic jeu
 
-Le menu « Diagnostic » (lecture seule) repère ce qui bride réellement les performances : écran utilisé sous sa fréquence maximale, mémoire sous sa vitesse nominale (XMP/EXPO) ou en simple canal, Mode Jeu de Windows et HAGS désactivés, plan d'alimentation, batterie, disque système presque plein, pilote graphique ancien, enregistrement en arrière-plan, programmes au démarrage, écran HDR non activé, écran à fréquence variable (FreeSync, G-SYNC). Chaque point propose la page des Paramètres ou l'option qui le corrige.
+Le menu « Diagnostic » (lecture seule) repère ce qui bride réellement les performances : écran utilisé sous sa fréquence maximale, mémoire sous sa vitesse nominale (XMP/EXPO) ou en simple canal, Mode Jeu de Windows et HAGS désactivés, plan d'alimentation, batterie, disque système presque plein, pilote graphique ancien, enregistrement en arrière-plan, programmes au démarrage, écran HDR non activé, écran à fréquence variable (FreeSync, G-SYNC). Chaque point propose la page des Paramètres ou l'option qui le corrige : « Cocher l'option » la coche dans son menu (rien ne change avant « Aperçu » puis « LANCER »). Disque presque plein : les nettoyages Sûr qui libèrent le plus de place sont cochés. Pilote graphique ancien : la mise à jour du pilote NVIDIA est cochée, ou la page officielle des pilotes AMD ou Intel s'ouvre.
 
 ## Mesures avant / après
 
 Historique > Mesures : un relevé de 30 s (temps DPC et d'interruptions, processeur au repos, services, processus, mémoire disponible, programmes au démarrage). Faites-en un avant d'optimiser et un après, puis « Avant / après » (les deux relevés les plus récents, ou les deux que vous avez cochés) : chaque mesure est marquée « mieux », « moins bien » ou « stable ».
 
 **En jeu** (même écran) : lancez votre jeu, cliquez sur **Mesurer une partie (60 s)** et revenez dans le jeu. La mesure commence 10 s plus tard et relève pendant 60 s les FPS moyens, le « 1 % bas » (fluidité), le pire « 1 % bas » (saccades) et la charge du processeur et de la carte graphique de la fenêtre au premier plan, par la même source que le compteur en jeu (événements de Windows, rien d'injecté). Faites-en une avant d'optimiser et une après, sur la même scène et avec les mêmes réglages graphiques, puis **Comparer les parties** : la dernière partie est comparée à la précédente du même jeu ; un écart de moins de 3 % est jugé stable (bruit d'une partie à l'autre). Une mesure où le jeu n'a pas été au premier plan au moins 80 % du temps est signalée incomplète.
+
+**Effet d'une session** : si une partie a été mesurée avant un LANCER qui applique des optimisations, la fin de l'exécution rappelle de mesurer la même scène après. Le rapport de la session (Historique > Sessions) affiche alors la comparaison des deux parties du même jeu (la dernière mesurée avant la session, la première après, et avant la session suivante).
 
 ## Mode Jeu
 
@@ -149,6 +152,8 @@ Le menu Mode Jeu se lit de haut en bas :
 
 Une erreur inattendue n'est jamais silencieuse : un message l'indique et un rapport est enregistré dans `%LOCALAPPDATA%\GamingTweaker\erreurs.log` (lisible sans droits administrateur), avec le détail technique et les dernières étapes du journal. Envoyez ce fichier pour faire corriger le problème. Une erreur au démarrage ferme l'application après le message ; une erreur plus tard la laisse ouverte.
 
+**Historique > Rapport pour le support…** rassemble tout ce qu'il faut joindre à une demande d'aide dans un seul `.zip` (sur le Bureau par défaut) : `erreurs.log`, `demarrage.log`, `app.log`, le rapport et le journal des 3 dernières sessions, et un résumé du PC (version, Windows, fabricants du processeur et de la carte graphique, mémoire). Le nom d'utilisateur, le nom du PC et le dossier du profil sont remplacés par `<utilisateur>`, `<PC>` et `%USERPROFILE%`. Rien n'est envoyé : l'appli ouvre l'explorateur sur le fichier et propose la page « Signaler un problème » de GitHub, où vous le joignez vous-même.
+
 Chaque étape du démarrage est aussi notée dans `%LOCALAPPDATA%\GamingTweaker\demarrage.log`. Si l'application se ferme **sans aucun message** (un antivirus peut arrêter un exe non signé : voir Sécurité Windows > Historique de protection), le lancement suivant l'indique en haut de la fenêtre, avec la dernière étape atteinte.
 
 La version exacte (par exemple `0.9.1 (build 58)`, le numéro de build de la CI) est affichée en bas de l'accueil, dans Paramètres et en tête de chaque rapport.
@@ -159,7 +164,7 @@ Chaque modification réversible est notée dans un journal. Un journal applicati
 
 ## Routine planifiée
 
-**Profil ▾ > Planifier une routine hebdomadaire…** crée la tâche hebdomadaire `\GamingTweaker\Routine` qui applique le profil choisi sans interface (`GamingTweaker.exe --profile <fichier> --silent`). Codes de sortie : 0 = tout est appliqué ou ignoré, 1 = au moins un échec, 2 = exécution impossible. **Supprimer la routine** retire la tâche. Les données de la routine sont dans le dossier de données protégé de GamingTweaker, dossier protégé (propriétaire Administrateurs).
+**Profil ▾ > Planifier une routine hebdomadaire…** crée la tâche hebdomadaire `\GamingTweaker\Routine` qui applique le profil choisi sans interface (`GamingTweaker.exe --profile <fichier> --silent`). Codes de sortie : 0 = tout est appliqué ou ignoré, 1 = au moins un échec, 2 = exécution impossible. Pour vérifier une routine sans rien modifier : `GamingTweaker.exe --profile <fichier> --dry-run` (en administrateur) affiche les options du profil dans l'ordre d'exécution, avec leur état sur ce PC (à appliquer, déjà en place, inconnu) et les avertissements ; aucune session, aucun point de restauration. **Supprimer la routine** retire la tâche. Les données de la routine sont dans le dossier de données protégé de GamingTweaker, dossier protégé (propriétaire Administrateurs).
 
 ## Désinstaller
 

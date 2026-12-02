@@ -21,5 +21,7 @@ Tout reste sur le PC : profils, journaux d'annulation, rapports de session et `a
 (`%ProgramFiles%\GamingTweaker`) ; `erreurs.log` et `demarrage.log` dans `%LOCALAPPDATA%\GamingTweaker` ; réglages du compteur dans `compteur.json`.
 Ces fichiers ne contiennent pas de donnée personnelle (pas de mot de passe, pas de contenu de fichiers). Ils ne sont envoyés à personne :
 c'est vous qui choisissez de les joindre à une demande d'aide.
+« Rapport pour le support… » (Historique) les rassemble dans un `.zip` à l'endroit que vous choisissez, avec le nom d'utilisateur, le nom du PC
+et le dossier du profil remplacés ; il n'est envoyé à personne, et le bouton « Signaler un problème » ouvre seulement la page GitHub dans votre navigateur.
 
 `GamingTweaker.exe --uninstall --confirm` supprime le dossier de données et la routine planifiée.

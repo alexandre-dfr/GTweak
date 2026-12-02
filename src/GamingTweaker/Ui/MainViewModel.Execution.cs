@@ -168,7 +168,15 @@ namespace GamingTweaker.Ui
                           + " : corrigez la cause indiquée dans le résumé, puis relancez.");
             if (r.RedemarrageRequis) phrases.Add("Redémarrez le PC pour terminer.");
             if (!string.IsNullOrEmpty(profilSelectionne) && decochees > 0) phrases.Add("« Recharger » recoche le profil.");
+            if (r.Items.Any(i => i.Status == OutcomeStatus.Ok && items.Any(c => c.Id == i.Id && c.Menu == "Optimisation")) && PartieMesureeAvant())
+                phrases.Add("Une partie a été mesurée avant : mesurez la même scène maintenant (Historique > Mesures) pour voir l'effet sur les FPS.");
             Message = string.Join(" ", phrases);
+        }
+
+        private bool PartieMesureeAvant()
+        {
+            try { return paths != null && !string.IsNullOrEmpty(paths.MachineDir) && MesuresJeu.List(paths.MachineDir).Any(m => m.FpsMoyen.HasValue); }
+            catch (Exception) { return false; }
         }
 
         public static string RapportTexte(SessionReport r, IReadOnlyList<CatalogItem> catalogue)

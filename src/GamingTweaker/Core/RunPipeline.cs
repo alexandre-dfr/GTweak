@@ -48,6 +48,9 @@ namespace GamingTweaker.Core
 
         private readonly string lockName;
 
+        /// <summary>Lecture de la stratégie d'exécution PowerShell imposée (remplaçable par les tests).</summary>
+        internal Func<string> BlocageScripts { get; set; } = StrategiePowerShell.Detecter;
+
         public RunPipeline(IRestorePoint restorePoint, Func<bool> sameUserAsDesktop, string lockName = null)
         {
             this.lockName = lockName;
@@ -109,7 +112,16 @@ namespace GamingTweaker.Core
                 // Toutes les 30 s, le temps écoulé : l'utilisateur voit que la création avance (jusqu'à 10 min).
                 var debutPoint = DateTime.UtcNow;
                 using (log == null ? null : new Timer(_ => log.Report(TexteAttentePoint(DateTime.UtcNow - debutPoint)), null, 30000, 30000))
-                    rp = restorePoint.TryCreate("GamingTweaker " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+                    rp = await CreerPointAsync("GamingTweaker " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), ct).ConfigureAwait(false);
+                if (rp == null && ct.IsCancellationRequested)
+                {
+                    // Annulé pendant la création : rien n'a été modifié. Windows peut terminer le point en arrière-plan, sans conséquence.
+                    report.Avertissements.Add("Exécution annulée pendant la création du point de restauration : aucune option n'a été appliquée (Windows peut terminer le point en arrière-plan).");
+                    TraceAppli.Ecrire("exécution annulée pendant la création du point de restauration");
+                    foreach (var it in selected) report.Items.Add(new ItemOutcome { Id = it.Id, Status = OutcomeStatus.Skipped, Message = "annulé" });
+                    report.ExitCode = 2;
+                    return report;
+                }
                 if (log != null && rp != null && rp.Created)
                     log.Report("Point de restauration créé (" + DureeTexte(DateTime.UtcNow - debutPoint) + ").");
                 if (rp != null && rp.Created && !string.IsNullOrEmpty(rp.Note)) report.Avertissements.Add(rp.Note);
@@ -155,9 +167,17 @@ namespace GamingTweaker.Core
                     else aExecuter.Add(it);
                 }
 
+                // Stratégie de groupe qui bloque les scripts : les échecs qui suivent sont expliqués en tête du rapport.
+                var blocage = BlocageScripts();
+                if (!string.IsNullOrEmpty(blocage))
+                {
+                    report.Avertissements.Add(StrategiePowerShell.Bandeau(blocage));
+                    TraceAppli.Ecrire("stratégie d'exécution PowerShell bloquante : " + blocage);
+                }
+
                 // 4. Détection préalable.
                 write("Détection préalable de " + aExecuter.Count + " option(s)...");
-                var pre = aExecuter.Count == 0 ? new Dictionary<string, DetectState>() : await Detection.RunAsync(aExecuter);
+                var pre = aExecuter.Count == 0 || ct.IsCancellationRequested ? new Dictionary<string, DetectState>() : await Detection.RunAsync(aExecuter, ct);
                 foreach (var it in aExecuter)
                 {
                     DetectState st;
@@ -187,9 +207,10 @@ namespace GamingTweaker.Core
 
                 // 6. Redétection : une option réversible « Ok » que la détection ne confirme pas est signalée.
                 var okRev = toRun.Where(i => i.Reversible && outcomes.ContainsKey(i.Id) && outcomes[i.Id].Status == OutcomeStatus.Ok).ToList();
-                if (okRev.Count > 0)
+                // Après une annulation, la vérification est sautée : l'utilisateur n'attend pas jusqu'à 2 min une détection dont il n'a plus besoin.
+                if (okRev.Count > 0 && !ct.IsCancellationRequested)
                 {
-                    var post = await Detection.RunAsync(okRev);
+                    var post = await Detection.RunAsync(okRev, ct);
                     foreach (var it in okRev)
                         if (post[it.Id] == DetectState.NotApplied)
                             report.Avertissements.Add(it.Titre + " (" + it.Id + ") : appliquée sans erreur, mais la détection ne la confirme pas.");
@@ -229,6 +250,25 @@ namespace GamingTweaker.Core
                 Fin = DateTime.Now.ToString(Format, CultureInfo.InvariantCulture),
             });
             return report;
+        }
+
+        /// <summary>
+        /// Création du point de restauration sur un thread à part : une annulation rend la main tout de suite (null), sans attendre
+        /// la fin du cliché, que Windows poursuit seul (la création n'a aucun effet sur les options).
+        /// </summary>
+        private async Task<RestorePointResult> CreerPointAsync(string description, CancellationToken ct)
+        {
+            var creation = Task.Run(() => restorePoint.TryCreate(description));
+            if (!ct.CanBeCanceled) return await creation.ConfigureAwait(false);
+            var annulation = new TaskCompletionSource<bool>();
+            using (ct.Register(() => annulation.TrySetResult(true)))
+            {
+                var premiere = await Task.WhenAny(creation, annulation.Task).ConfigureAwait(false);
+                if (premiere == creation) return await creation.ConfigureAwait(false);
+            }
+            // Le résultat (ou l'erreur) de la création abandonnée est observé pour ne pas lever d'exception non observée.
+            var _ = creation.ContinueWith(t => { var e = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+            return null;
         }
 
         /// <summary>Dernière session restée à l'état Running (arrêt brutal, coupure) ou Failed (erreur interne), ou null.</summary>
@@ -303,19 +343,7 @@ namespace GamingTweaker.Core
             try { return VersionAppli.Texte; } catch (Exception) { return "?"; }
         }
 
-        private static string BuildWindows()
-        {
-            try
-            {
-                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
-                {
-                    if (k == null) return "?";
-                    var build = Convert.ToString(k.GetValue("CurrentBuildNumber")); var ubr = k.GetValue("UBR");
-                    return string.IsNullOrEmpty(build) ? "?" : build + (ubr == null ? "" : "." + ubr);
-                }
-            }
-            catch (Exception) { return "?"; }
-        }
+        private static string BuildWindows() { return PaquetSupport.BuildWindows(); }
 
         private static string Libelle(OutcomeStatus s)
         {

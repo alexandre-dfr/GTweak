@@ -103,6 +103,14 @@ namespace GamingTweaker.Core
             using (Process.Start(new ProcessStartInfo(Explorer, "\"" + url + "\"") { UseShellExecute = false })) { }
         }
 
+        /// <summary>Ouvre l'explorateur sur le dossier du fichier, fichier sélectionné (chemin absolu existant uniquement).</summary>
+        public static void MontrerDansExplorateur(string fichier)
+        {
+            if (string.IsNullOrEmpty(fichier) || !Path.IsPathRooted(fichier) || !File.Exists(fichier) || fichier.IndexOf('"') >= 0)
+                throw new ArgumentException("Fichier introuvable : " + fichier);
+            using (Process.Start(new ProcessStartInfo(Explorer, "/select,\"" + fichier + "\"") { UseShellExecute = false })) { }
+        }
+
         /// <summary>Arguments de <see cref="Redemarrer"/> : redémarrage immédiat, motif « planifié, application » (journal système).</summary>
         public const string ArgumentsRedemarrage = "/r /t 0 /d p:4:1";
 

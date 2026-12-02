@@ -216,11 +216,13 @@ namespace GamingTweaker.Core
             catch (Exception) { return false; }
         }
 
-        private static async Task<string> HttpGetAsync(string url)
+        /// <summary>Taille maximale d'une réponse du site de NVIDIA (la liste des produits fait quelques centaines de Ko).</summary>
+        public const int TailleMaxReponse = 32 * 1024 * 1024;
+
+        /// <summary>Sans User-Agent, comme avant le client partagé : le site de NVIDIA reçoit la même requête.</summary>
+        private static Task<string> HttpGetAsync(string url)
         {
-            Tls.Activer();
-            using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
-                return await c.GetStringAsync(url);
+            return Reseau.LireTexteAsync(url, TimeSpan.FromSeconds(30), TailleMaxReponse, null, false);
         }
     }
 }

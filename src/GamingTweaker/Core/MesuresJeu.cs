@@ -172,6 +172,32 @@ namespace GamingTweaker.Core
 
         private static string Vide(string s) { return string.IsNullOrEmpty(s) ? "aucun jeu" : s; }
 
+        private static DateTime? DateDe(MesureJeu m)
+        {
+            DateTime d;
+            return m != null && DateTime.TryParseExact(m.Date ?? "", "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null;
+        }
+
+        /// <summary>
+        /// Décision pure (testée) : effet mesuré en jeu d'une session. « Avant » : dernière partie mesurée (avec des images) avant le début
+        /// de la session ; « après » : première partie du même jeu mesurée après, et avant la session suivante (sinon l'effet serait celui
+        /// d'une autre session). Null : aucune partie mesurée avant, rien à comparer.
+        /// </summary>
+        public static string EffetSession(IEnumerable<MesureJeu> parties, DateTime debutSession, DateTime? sessionSuivante)
+        {
+            var datees = (parties ?? Enumerable.Empty<MesureJeu>()).Where(m => m != null && m.FpsMoyen.HasValue && DateDe(m).HasValue)
+                .Select(m => new { M = m, D = DateDe(m).Value }).ToList();
+            var avant = datees.Where(x => x.D < debutSession).OrderByDescending(x => x.D).FirstOrDefault();
+            if (avant == null) return null;
+            var apres = datees.Where(x => x.D > debutSession && (!sessionSuivante.HasValue || x.D < sessionSuivante.Value)
+                    && string.Equals(x.M.Jeu, avant.M.Jeu, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(x => x.D).FirstOrDefault();
+            if (apres == null)
+                return "Effet en jeu : une partie de " + Vide(avant.M.Jeu) + " a été mesurée avant cette session (" + Nombre(avant.M.FpsMoyen)
+                    + " FPS). Mesurez la même scène maintenant (Historique > Mesures > « Mesurer une partie ») pour voir l'effet des réglages.";
+            return "Effet mesuré en jeu :\r\n" + Comparer(avant.M, apres.M);
+        }
+
         // ---------- Stockage ----------
 
         public static string Save(MesureJeu m, string machineDir)

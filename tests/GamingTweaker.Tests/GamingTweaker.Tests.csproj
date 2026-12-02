@@ -18,6 +18,9 @@
   <ItemGroup>
     <Reference Include="System.ServiceProcess" />
     <Reference Include="System.Net.Http" />
+    <!-- Rapport pour le support (.zip) : ZipArchive. -->
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\GamingTweaker\GamingTweaker.csproj" />

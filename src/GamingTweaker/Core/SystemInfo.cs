@@ -45,6 +45,7 @@ namespace GamingTweaker.Core
             }
             facts.EstPortable = EstPortable(chassis.Result, batteries.Result.Count > 0);
             facts.Gestion = gestion.Result;
+            facts.BlocageScripts = StrategiePowerShell.Detecter();
             facts.RamGo = RamGo();
             facts.ServiceExiste = ServiceExiste;
             facts.CleExiste = CleExiste;

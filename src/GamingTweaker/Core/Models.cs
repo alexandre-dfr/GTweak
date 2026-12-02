@@ -21,6 +21,8 @@ namespace GamingTweaker.Core
         /// <summary>Gestions détectées (domaine, Entra ID, MDM), en clair ; vide si la machine n'est pas gérée par une organisation.</summary>
         public List<string> Gestion { get; set; } = new List<string>();
         public bool EstGeree => Gestion != null && Gestion.Count > 0;
+        /// <summary>« Stratégie|portée » si une stratégie de groupe bloque les scripts PowerShell de l'outil (voir StrategiePowerShell), sinon null.</summary>
+        public string BlocageScripts { get; set; }
         /// <summary>Vrai si le service Windows existe (null : inconnu, la condition est alors acceptée).</summary>
         public Func<string, bool> ServiceExiste { get; set; }
         /// <summary>Vrai si la clé de registre (« HKLM\… » ou « HKCU\… ») existe (null : inconnu, la condition est alors acceptée).</summary>
