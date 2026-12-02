@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace GamingTweaker.Core
@@ -24,8 +25,19 @@ namespace GamingTweaker.Core
         /// <param name="auFil">Appelé dès qu'un état est lu (thread quelconque) : l'interface affiche chaque option sans attendre la fin.</param>
         public static Task<Dictionary<string, DetectState>> RunAsync(IEnumerable<CatalogItem> items, TimeSpan timeout, Action<string, DetectState> auFil)
         {
+            return RunAsync(items, timeout, auFil, CancellationToken.None);
+        }
+
+        /// <summary>Détection annulable : à l'annulation, les PowerShell en cours sont arrêtés et les options non lues restent Unknown.</summary>
+        public static Task<Dictionary<string, DetectState>> RunAsync(IEnumerable<CatalogItem> items, CancellationToken ct)
+        {
+            return RunAsync(items, TimeSpan.FromSeconds(120), null, ct);
+        }
+
+        public static Task<Dictionary<string, DetectState>> RunAsync(IEnumerable<CatalogItem> items, TimeSpan timeout, Action<string, DetectState> auFil, CancellationToken ct)
+        {
             var list = items.ToList();
-            return Task.Run(() => Run(list, timeout, auFil));
+            return Task.Run(() => Run(list, timeout, auFil, ct));
         }
 
         /// <summary>Processus PowerShell en parallèle au plus (un par lot d'au moins 8 options).</summary>
@@ -40,15 +52,15 @@ namespace GamingTweaker.Core
             return lots;
         }
 
-        private static Dictionary<string, DetectState> Run(List<CatalogItem> items, TimeSpan timeout, Action<string, DetectState> auFil)
+        private static Dictionary<string, DetectState> Run(List<CatalogItem> items, TimeSpan timeout, Action<string, DetectState> auFil, CancellationToken ct)
         {
             var res = items.ToDictionary(i => i.Id, i => DetectState.Unknown);
             var withScript = items.Where(i => !string.IsNullOrWhiteSpace(i.Detect)).ToList();
-            if (withScript.Count == 0) return res;
+            if (withScript.Count == 0 || ct.IsCancellationRequested) return res;
             // Plusieurs PowerShell en parallèle : une détection lente (applications, fonctionnalités Windows) ne retarde plus toutes les autres.
             var chrono = Stopwatch.StartNew();
             var lots = Lots(withScript, Paralleles);
-            Parallel.ForEach(lots, new ParallelOptions { MaxDegreeOfParallelism = Paralleles }, lot => RunLot(lot, timeout, res, auFil));
+            Parallel.ForEach(lots, new ParallelOptions { MaxDegreeOfParallelism = Paralleles }, lot => RunLot(lot, timeout, res, auFil, ct));
             lock (res)
             {
                 if (withScript.Count > 1)
@@ -57,7 +69,7 @@ namespace GamingTweaker.Core
             }
         }
 
-        private static void RunLot(List<CatalogItem> withScript, TimeSpan timeout, Dictionary<string, DetectState> res, Action<string, DetectState> auFil)
+        private static void RunLot(List<CatalogItem> withScript, TimeSpan timeout, Dictionary<string, DetectState> res, Action<string, DetectState> auFil, CancellationToken ct)
         {
             ScriptVerrouille script = null;
             try
@@ -86,12 +98,30 @@ namespace GamingTweaker.Core
                     p.StandardInput.Close();
                     p.BeginOutputReadLine();
                     p.BeginErrorReadLine();
-                    if (!p.WaitForExit((int)timeout.TotalMilliseconds)) { TraceAppli.Ecrire("détection : délai de " + (int)timeout.TotalSeconds + " s dépassé, processus arrêté (" + withScript.Count + " options)"); Kill(p); }
+                    if (!AttendreFin(p, timeout, ct))
+                    {
+                        if (ct.IsCancellationRequested) { TraceAppli.Ecrire("détection : annulée, processus arrêté (" + withScript.Count + " options)"); Kill(p); }
+                        else { TraceAppli.Ecrire("détection : délai de " + (int)timeout.TotalSeconds + " s dépassé, processus arrêté (" + withScript.Count + " options)"); Kill(p); }
+                    }
                     else PowerShellLanceur.AttendreFlux(p); // vide les flux asynchrones (borné)
                 }
             }
             catch (Exception ex) { TraceAppli.Erreur("détection : lancement de PowerShell impossible, ce lot reste Inconnu", ex); }
             finally { if (script != null) script.Dispose(); }
+        }
+
+        /// <summary>Vrai si le processus se termine dans le délai ; faux au délai dépassé ou dès l'annulation.</summary>
+        private static bool AttendreFin(Process p, TimeSpan timeout, CancellationToken ct)
+        {
+            if (!ct.CanBeCanceled) return p.WaitForExit((int)timeout.TotalMilliseconds);
+            var limite = DateTime.UtcNow + timeout;
+            while (!ct.IsCancellationRequested)
+            {
+                var reste = limite - DateTime.UtcNow;
+                if (reste <= TimeSpan.Zero) return false;
+                if (p.WaitForExit((int)Math.Min(250, Math.Max(1, reste.TotalMilliseconds)))) return true;
+            }
+            return false;
         }
 
         private static string BuildScript(List<CatalogItem> items)

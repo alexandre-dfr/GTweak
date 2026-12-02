@@ -172,7 +172,21 @@ namespace GamingTweaker.Ui
             catch (Exception ex) { Message = ex.Message; }
         }
 
+        /// <summary>
+        /// Gestionnaire « async void » (commande de l'interface) : aucune exception ne doit en sortir, elle irait jusqu'au gestionnaire
+        /// global au lieu d'un simple message. Le choix des jeux et l'enregistrement de la liste sont donc couverts aussi.
+        /// </summary>
         private async void AjouterDepuis(string bibliotheque, Func<List<JeuSurveille>> trouver)
+        {
+            try { await AjouterDepuisAsync(bibliotheque, trouver); }
+            catch (Exception ex)
+            {
+                TraceAppli.Erreur("Mode Jeu automatique : ajout depuis " + bibliotheque, ex);
+                Message = "Ajout des jeux " + bibliotheque + " impossible : " + ex.Message;
+            }
+        }
+
+        internal async Task AjouterDepuisAsync(string bibliotheque, Func<List<JeuSurveille>> trouver)
         {
             Occupe = true;
             List<JeuSurveille> trouves;

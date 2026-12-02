@@ -166,6 +166,18 @@ namespace GamingTweaker.Ui
         /// <summary>Mise à jour intégrée : téléchargement, vérification SHA-256, remplacement de l'exe, redémarrage. Sans exe vérifiable : page de la version.</summary>
         private async void MettreAJour_Click(object sender, RoutedEventArgs e)
         {
+            // Gestionnaire « async void » : aucune exception ne doit en sortir (elle irait jusqu'au gestionnaire global).
+            try { await MettreAJourAsync(sender, e); }
+            catch (Exception ex)
+            {
+                TraceAppli.Erreur("mise à jour intégrée (fin)", ex);
+                vm.MiseAJourEnCours = false;
+                vm.Message = "Mise à jour interrompue : " + ex.Message;
+            }
+        }
+
+        private async Task MettreAJourAsync(object sender, RoutedEventArgs e)
+        {
             var v = vm.NouvelleVersion;
             if (v == null || vm.MiseAJourEnCours) return;
             if (!v.PeutInstaller) { VoirNouvelleVersion_Click(sender, e); return; }
@@ -218,7 +230,7 @@ namespace GamingTweaker.Ui
                 "Tout restaurer", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (ok != MessageBoxResult.Yes) return;
             try { await vm.ToutRestaurerAsync(); }
-            catch (Exception ex) { vm.Message = "Tout restaurer a échoué : " + ex.Message; }
+            catch (Exception ex) { TraceAppli.Erreur("tout restaurer", ex); vm.Message = "Tout restaurer a échoué : " + ex.Message; }
         }
 
         /// <summary>Ouvre la page officielle proposée par un fournisseur de liste (https uniquement).</summary>
@@ -249,11 +261,12 @@ namespace GamingTweaker.Ui
         /// <summary>Contrôles de démarrage (appelés par l'application, pas par les tests).</summary>
         public const string BandeauPortable = "PC portable détecté : les options d'alimentation (plans Performances, ASPM, veille des périphériques, veille prolongée) augmentent la consommation sur batterie. Appliquez-les branché sur secteur, ou laissez-les décochées.";
 
-        /// <summary>Bandeau initial : machine gérée par une organisation puis portable (les deux peuvent s'afficher).</summary>
+        /// <summary>Bandeau initial : scripts bloqués par une stratégie de groupe, machine gérée par une organisation, puis portable (plusieurs peuvent s'afficher).</summary>
         public static string BandeauDemarrage(MachineFacts facts)
         {
             if (facts == null) return "";
             var parts = new List<string>();
+            if (!string.IsNullOrEmpty(facts.BlocageScripts)) parts.Add(StrategiePowerShell.Bandeau(facts.BlocageScripts));
             if (facts.EstGeree) parts.Add(MachineGeree.Bandeau(facts.Gestion));
             if (facts.EstPortable) parts.Add(BandeauPortable);
             return string.Join(" ", parts);

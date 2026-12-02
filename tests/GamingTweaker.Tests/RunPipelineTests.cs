@@ -315,5 +315,64 @@ namespace GamingTweaker.Tests
             Assert.Equal(DetectState.NotApplied, r["b"]);
             Assert.Equal(DetectState.Unknown, r["l"]);
         }
+
+        private class PointBloque : IRestorePoint
+        {
+            public readonly ManualResetEventSlim Libere = new ManualResetEventSlim(false);
+            public RestorePointResult TryCreate(string description)
+            {
+                Libere.Wait(TimeSpan.FromSeconds(60));
+                return new RestorePointResult { Created = true };
+            }
+        }
+
+        [Fact]
+        public async Task Annuler_pendant_le_point_de_restauration_rend_la_main_sans_rien_appliquer()
+        {
+            var point = new PointBloque();
+            var a = Item("a", "1");
+            using (var cts = new CancellationTokenSource())
+            {
+                var chrono = System.Diagnostics.Stopwatch.StartNew();
+                var tache = Pipe(point).ExecuteAsync(Req(new[] { a }, true, null, "a"), null, cts.Token);
+                await Task.Delay(300);
+                cts.Cancel();
+                var r = await tache;
+                point.Libere.Set();
+                Assert.True(chrono.Elapsed < TimeSpan.FromSeconds(30), "l'annulation doit rendre la main sans attendre la fin du point");
+                Assert.Equal(2, r.ExitCode);
+                Assert.Equal(OutcomeStatus.Skipped, Statut(r, "a"));
+                Assert.Null(r.SessionDir);
+                Assert.Contains(r.Avertissements, w => w.Contains("annulée pendant la création du point de restauration"));
+                var cle = Registry.CurrentUser.OpenSubKey(Cle);
+                Assert.True(cle == null || cle.GetValue("a") == null);
+            }
+        }
+
+        [Fact]
+        public async Task Detection_annulee_arrete_powershell_sans_attendre_le_delai()
+        {
+            var lent = Item("l", "1"); lent.Detect = "Start-Sleep 60; 'Applied'";
+            using (var cts = new CancellationTokenSource())
+            {
+                var chrono = System.Diagnostics.Stopwatch.StartNew();
+                var tache = Detection.RunAsync(new[] { lent }, TimeSpan.FromSeconds(120), null, cts.Token);
+                await Task.Delay(1500);
+                cts.Cancel();
+                var r = await tache;
+                Assert.True(chrono.Elapsed < TimeSpan.FromSeconds(30), "durée : " + chrono.Elapsed);
+                Assert.Equal(DetectState.Unknown, r["l"]);
+            }
+        }
+
+        [Fact]
+        public async Task Strategie_powershell_bloquante_expliquee_dans_le_rapport()
+        {
+            var a = Item("a", "1");
+            var pipe = Pipe(new FauxPoint());
+            pipe.BlocageScripts = () => "AllSigned|stratégie de l'ordinateur";
+            var r = await pipe.ExecuteAsync(Req(new[] { a }, true, null, "a"), null, CancellationToken.None);
+            Assert.Contains(r.Avertissements, w => w.Contains("« AllSigned »"));
+        }
     }
 }
