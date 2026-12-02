@@ -109,9 +109,11 @@ namespace GamingTweaker
         private const string Usage =
             "Utilisation : GamingTweaker.exe                      lance l'interface\r\n" +
             "              GamingTweaker.exe --profile <fichier> --silent   applique un profil sans interface\r\n" +
+            "              GamingTweaker.exe --profile <fichier> --dry-run  affiche ce que ferait le profil, sans rien modifier\r\n" +
             "              GamingTweaker.exe --uninstall [--confirm]          retire la routine et le dossier de données (aperçu sans --confirm)\r\n" +
             "              GamingTweaker.exe --tray                           démarre réduit dans la zone de notification (Mode Jeu automatique)\r\n" +
-            "Codes de sortie : 0 = tout est appliqué ou ignoré, 1 = au moins un échec, 2 = exécution impossible.";
+            "Codes de sortie : 0 = tout est appliqué ou ignoré, 1 = au moins un échec, 2 = exécution impossible.\r\n" +
+            "--dry-run : 0 = profil valide, 2 = profil illisible ou droits insuffisants.";
 
         private static int RunCommandLine(string[] args)
         {
@@ -120,20 +122,21 @@ namespace GamingTweaker
                 return args.Length == 2 ? CycleTest.Run(args[1]) : 2;
             if (string.Equals(args[0], "--uninstall", StringComparison.OrdinalIgnoreCase))
                 return RunUninstall(args);
-            string profile = null; bool silent = false;
+            string profile = null; bool silent = false, simulation = false;
             for (int i = 0; i < args.Length; i++)
             {
                 var a = args[i];
                 if (string.Equals(a, "--silent", StringComparison.OrdinalIgnoreCase)) silent = true;
+                else if (string.Equals(a, "--dry-run", StringComparison.OrdinalIgnoreCase)) simulation = true;
                 else if (string.Equals(a, "--profile", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length && !args[i + 1].StartsWith("--")) profile = args[++i];
                 else { Console.Error.WriteLine("Argument inconnu ou incomplet : " + a); Console.Error.WriteLine(Usage); return 2; }
             }
-            if (!silent || profile == null) { Console.Error.WriteLine(Usage); return 2; }
-            try { return RunSilent(profile); }
+            if ((!silent && !simulation) || profile == null) { Console.Error.WriteLine(Usage); return 2; }
+            try { return RunSilent(profile, simulation); }
             catch (Exception ex) { TraceAppli.Erreur("routine : erreur inattendue", ex); Console.Error.WriteLine("Erreur inattendue : " + ex.Message); return 2; }
         }
 
-        private static int RunSilent(string profilePath)
+        private static int RunSilent(string profilePath, bool simulation = false)
         {
             if (!IsAdministrator()) { Console.Error.WriteLine("Droits administrateur requis pour appliquer un profil."); return 2; }
             // Verrou d'instance d'abord (occupé : code 2, aucun parcours), puis contrôle de %ProgramFiles%\GamingTweaker avant toute lecture
@@ -158,11 +161,28 @@ namespace GamingTweaker
             req.Avertissements.AddRange(resolved.Inconnues.Select(id => "Option inconnue ignorée : " + id));
             req.Avertissements.AddRange(resolved.Incompatibles.Select(id => "Option incompatible avec ce PC, ignorée : " + id));
 
+            if (simulation) return Simuler(req, resolved.Selection, catalogue);
+
             var report = new RunPipeline(new RestorePoint(), ElevationCheck.SameUserAsDesktop)
                 .ExecuteAsync(req, null, CancellationToken.None).GetAwaiter().GetResult();
             if (report.SessionDir != null) Console.Out.WriteLine(Path.Combine(report.SessionDir, "report.txt"));
             else foreach (var w in report.Avertissements) Console.Error.WriteLine(w);
             return report.ExitCode;
+        }
+
+        /// <summary>« --dry-run » : détection seule (lecture), puis liste de ce qui serait fait. Aucune session, aucun point de restauration.</summary>
+        private static int Simuler(RunRequest req, Selection selection, System.Collections.Generic.IReadOnlyList<CatalogItem> catalogue)
+        {
+            TraceAppli.Ecrire("routine : simulation (--dry-run)");
+            var choisies = catalogue.Where(c => selection.OptionIds.Contains(c.Id)).ToList();
+            bool memeUtilisateur = ElevationCheck.SameUserAsDesktop();
+            var avertissements = req.Avertissements.ToList();
+            var blocage = StrategiePowerShell.Detecter();
+            if (!string.IsNullOrEmpty(blocage)) avertissements.Add(StrategiePowerShell.Bandeau(blocage));
+            if (req.Facts != null && req.Facts.EstGeree) avertissements.Add(MachineGeree.Bandeau(req.Facts.Gestion));
+            var etats = Detection.RunAsync(choisies).GetAwaiter().GetResult();
+            Console.Out.Write(Simulation.Decrire(catalogue, selection, etats, avertissements, memeUtilisateur));
+            return 0;
         }
 
         private static int RunUninstall(string[] args)
