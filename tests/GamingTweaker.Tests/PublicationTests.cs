@@ -35,5 +35,16 @@ namespace GamingTweaker.Tests
             Assert.NotEmpty(uses);
             Assert.All(uses, u => Assert.Matches(@"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$", u));
         }
+
+        [Fact]
+        public void Le_changelog_decrit_la_version_du_projet()
+        {
+            var projet = System.Xml.Linq.XDocument.Load(Path.Combine(Racine(), "src", "GamingTweaker", "GamingTweaker.csproj"));
+            var version = projet.Descendants("Version").First().Value;
+            var journal = File.ReadAllText(Path.Combine(Racine(), "CHANGELOG.md"), Encoding.UTF8);
+            Assert.Contains("## [" + version + "]", journal);   // section reprise dans les notes de la release par la CI
+            var ci = File.ReadAllText(Path.Combine(Racine(), ".github", "workflows", "build.yml"), Encoding.UTF8);
+            Assert.Contains("CHANGELOG.md", ci);
+        }
     }
 }

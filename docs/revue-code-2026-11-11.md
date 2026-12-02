@@ -494,7 +494,7 @@ Chantiers (1-3 semaines) :
 | 6 | Version, `Deterministic`, DPI PerMonitorV2, `report.txt` (M-12) | Fait (11 nov.) |
 | 7 | Détection VBS réelle (E-5), `opt.vbs-off`/`opt.ipv6-off` en expert | Sans objet : options retirées |
 | 8 | Caches de détection, options à liste (M-2, M-9) | Fait (12 nov.) |
-| 9 | `EstPortable` (M-10), refus de routine sur machine gérée | En partie : portable détecté et bandeau. **Machine gérée (domaine, GPO, MDM) non détectée** : reste à faire |
+| 9 | `EstPortable` (M-10), refus de routine sur machine gérée | Fait (2 déc.) : portable et machine gérée (domaine AD, Entra ID, MDM ; `Core/MachineGeree.cs`) détectés, bandeau au démarrage, confirmation obligatoire avant de planifier une routine sur un PC géré |
 | 10 | `--uninstall`, bouton dans Historique (M-7) | Fait (12 nov.) : bouton « Désinstaller GamingTweaker… » |
 | 11 | Mutex avec DACL (M-1), suppression de tâche par COM (M-11) | Fait (12 nov.) |
 | 12 | `Common.ps1` découpé, `Catalogue.Validate` au démarrage, journal applicatif (F-1, F-8) | Fait : `runtime/common/NN-theme.ps1` (tous assemblés dans chaque script, pas de chargement à la demande), `app.log` |
@@ -504,11 +504,11 @@ Questions ouvertes (section 7) :
 
 1. **Distribution** : tranchée. Releases GitHub publiées par la CI, mise à jour intégrée vérifiée par signature.
 2. **LibreHardwareMonitorLib 0.9.6** : vérifié le 30 novembre sur le paquet NuGet (`runtimes/win-x64/lib/net472`). La DLL ne contient aucune mention de `WinRing0` (ni en ASCII ni en UTF-16) et référence PawnIO, que l'appli installe seulement sur accord (`Info/PawnIoInstaller.cs`).
-3. **PawnIO et anti-triche** : toujours non vérifié (à tester sur machine).
+3. **PawnIO et anti-triche** : toujours non vérifié (à tester sur machine). Depuis le 2 décembre, l'invite d'installation de PawnIO le dit à l'utilisateur et indique comment le désinstaller.
 4. **BCD et BitLocker** : sans objet. `opt.hpet` est retiré et plus aucun script n'écrit `useplatformclock` ni `disabledynamictick`.
 5. **Build/publication** : réglé par la CI (`.github/workflows`).
 6. **Tests** : exécutés à chaque push par la CI sur `windows-latest`.
-7. **`app-access-off` et Game Pass** : toujours non vérifié ; l'option est passée en Avancé.
+7. **`app-access-off` et Game Pass** : toujours non vérifié ; l'option est passée en Avancé et, depuis le 2 décembre, sa description conseille aux joueurs Game Pass de la laisser décochée.
 
 Ajouts du 30 novembre :
 
