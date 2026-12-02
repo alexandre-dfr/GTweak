@@ -94,7 +94,7 @@ namespace GamingTweaker.Ui
         public SessionViewModel SessionSelectionnee
         {
             get { return sessionSelectionnee; }
-            set { if (Set(ref sessionSelectionnee, value)) { RapportTexte = value == null ? "" : LireRapport(value); CommandManager.InvalidateRequerySuggested(); } }
+            set { if (Set(ref sessionSelectionnee, value)) { RapportTexte = value == null ? "" : LireRapport(value) + EffetEnJeu(value); CommandManager.InvalidateRequerySuggested(); } }
         }
 
         // ---------- Chargement ----------
@@ -123,6 +123,11 @@ namespace GamingTweaker.Ui
                     foreach (var o in enCoursExec.Options) o.Annulable = false;
                 }
             }
+            // Parties mesurées avant la sélection : le rapport de la session affiche l'effet mesuré en jeu.
+            Parties.Clear();
+            try { foreach (var m in MesuresJeu.List(paths.MachineDir)) Parties.Add(m); }
+            catch (Exception ex) { Message = "Mesures en jeu illisibles : " + ex.Message; }
+
             foreach (var s in liste) Sessions.Add(s);
             SessionSelectionnee = dossier == null ? null : Sessions.FirstOrDefault(s => s.Dossier == dossier);
 
@@ -136,10 +141,6 @@ namespace GamingTweaker.Ui
                 foreach (var m in Mesures.List(paths.MachineDir)) { var r = new ReleveLigne { Mesure = m }; r.PropertyChanged += (a, b) => CommandManager.InvalidateRequerySuggested(); Releves.Add(r); }
             }
             catch (Exception ex) { Message = "Mesures illisibles : " + ex.Message; }
-
-            Parties.Clear();
-            try { foreach (var m in MesuresJeu.List(paths.MachineDir)) Parties.Add(m); }
-            catch (Exception ex) { Message = "Mesures en jeu illisibles : " + ex.Message; }
         }
 
         /// <summary>Sessions de l'interface et de la routine (une seule racine), du plus récent au plus ancien (date de début).</summary>
@@ -228,6 +229,16 @@ namespace GamingTweaker.Ui
                 case OutcomeStatus.Skipped: return "Ignorée";
                 default: return "Déjà appliquée";
             }
+        }
+
+        /// <summary>Comparaison des parties mesurées avant et après la session (si elle a appliqué des options), à la suite de son rapport.</summary>
+        private string EffetEnJeu(SessionViewModel s)
+        {
+            if (s.Appliquees == 0) return "";
+            var i = Sessions.IndexOf(s);
+            DateTime? suivante = i > 0 ? Sessions[i - 1].Debut : (DateTime?)null;   // liste du plus récent au plus ancien
+            var effet = MesuresJeu.EffetSession(Parties, s.Debut, suivante);
+            return effet == null ? "" : "\r\n\r\n" + effet;
         }
 
         private static string LireRapport(SessionViewModel s)
