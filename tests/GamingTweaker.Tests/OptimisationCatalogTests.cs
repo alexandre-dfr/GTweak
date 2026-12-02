@@ -238,6 +238,8 @@ namespace GamingTweaker.Tests
         {
             var cat = Catalogue();
             Assert.Contains("Game Pass", cat["opt.xbox-services"].Description);
+            // Effet non vérifié sur l'installation des jeux Game Pass : le joueur est prévenu dans la description.
+            Assert.Contains("Game Pass", GamingTweaker.Core.Catalogue.LoadEmbedded().Single(i => i.Id == "tel.app-access-off").Description);
             Assert.Contains("manuel", cat["opt.services"].Description);
             // Spooler et StorSvc ne sont plus proposés (impression et stockage cassés en manuel) : la description le dit.
             Assert.Contains("Spouleur d'impression", cat["opt.services"].Description);

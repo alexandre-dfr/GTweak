@@ -221,7 +221,7 @@
     "menu": "Télémétrie",
     "groupe": "Autorisations des applis",
     "titre": "Accès des applis aux données personnelles bloqué (hors caméra et micro)",
-    "description": "Refuse aux applications du Store l'accès au nom et à l'image du compte, à l'activité, aux informations sur les autres applications, aux dossiers Documents, Images, Vidéos et Musique, aux fichiers, aux contacts, au calendrier, au téléphone et aux messages, aux e-mails, aux tâches, au Bluetooth et à l'activation vocale. La caméra, le micro, les notifications et l'activité en arrière-plan ne sont pas touchés. Avancé : les applications du Store qui lisent des fichiers (application Xbox, Lien avec Windows, Courrier) peuvent cesser de fonctionner. Réversible depuis Paramètres, Confidentialité.",
+    "description": "Refuse aux applications du Store l'accès au nom et à l'image du compte, à l'activité, aux informations sur les autres applications, aux dossiers Documents, Images, Vidéos et Musique, aux fichiers, aux contacts, au calendrier, au téléphone et aux messages, aux e-mails, aux tâches, au Bluetooth et à l'activation vocale. La caméra, le micro, les notifications et l'activité en arrière-plan ne sont pas touchés. Avancé : les applications du Store qui lisent des fichiers (application Xbox, Lien avec Windows, Courrier) peuvent cesser de fonctionner ; l'effet sur l'installation des jeux Game Pass n'est pas vérifié : si vous jouez au Game Pass, laissez-la décochée. Réversible depuis Paramètres, Confidentialité.",
     "risque": "Avance",
     "reversible": true,
     "redemarrage": false,

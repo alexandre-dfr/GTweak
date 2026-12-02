@@ -51,6 +51,9 @@ namespace GamingTweaker.Ui
         public Func<IReadOnlyList<string>, bool> ConfirmerRisque { get; set; }
         /// <summary>Faux si l'appli est élevée sous un autre compte que celui du bureau : la planification est alors refusée. Null : non vérifié.</summary>
         public Func<bool> MemeUtilisateur { get; set; }
+        /// <summary>Confirmation sur une machine gérée par une organisation (gestions détectées) : renvoie vrai pour planifier. Sans elle, la planification est refusée.</summary>
+        public Func<IReadOnlyList<string>, bool> ConfirmerMachineGeree { get; set; }
+        public const string MessageMachineGeree = "Routine non planifiée : ce PC est géré par une organisation et la planification n'a pas été confirmée.";
 
         public DayOfWeek Jour { get { return jour; } set { Set(ref jour, value); } }
         public string Heure { get { return heure; } set { Set(ref heure, value ?? ""); } }
@@ -98,6 +101,8 @@ namespace GamingTweaker.Ui
                 try { meme = await Task.Run(MemeUtilisateur); } catch (Exception) { meme = false; }
                 if (!meme) { Message = Planification.MessageAutreCompte; return; }
             }
+            var gestion = main.GestionMachine;
+            if (gestion.Count > 0 && (ConfirmerMachineGeree == null || !ConfirmerMachineGeree(gestion))) { Message = MessageMachineGeree; return; }
             var load = Profils.Load(chemin);
             if (load.Erreur != null) { Message = load.Erreur; return; }
             if (Profils.ContientRisque(load.Profil, main.Catalogue))

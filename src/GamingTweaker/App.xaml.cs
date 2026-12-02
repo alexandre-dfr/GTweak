@@ -99,7 +99,7 @@ namespace GamingTweaker
             RapportErreur.Jalon("matériel détecté");
             var paths = DataPaths.Resolve(AppDomain.CurrentDomain.BaseDirectory, facts, DataPaths.RacineProtegeeParDefaut);
             TraceAppli.Configurer(paths.MachineDir);
-            TraceAppli.Ecrire("interface : Windows " + facts.WindowsMajor + " " + facts.Edition + ", CPU " + facts.CpuVendor + ", GPU " + string.Join("/", facts.GpuVendors) + (facts.EstPortable ? ", portable" : ""));
+            TraceAppli.Ecrire("interface : Windows " + facts.WindowsMajor + " " + facts.Edition + ", CPU " + facts.CpuVendor + ", GPU " + string.Join("/", facts.GpuVendors) + (facts.EstPortable ? ", portable" : "") + (facts.EstGeree ? ", géré (" + string.Join(", ", facts.Gestion) + ")" : ""));
             var pipeline = new RunPipeline(new RestorePoint(), ElevationCheck.SameUserAsDesktop);
 
             var registre = new ListProviderRegistry();
@@ -186,6 +186,11 @@ namespace GamingTweaker
             vm.Routine = new RoutineViewModel(vm, Planification.Install, Planification.Remove, Planification.Query)
             {
                 MemeUtilisateur = ElevationCheck.SameUserAsDesktop,
+                ConfirmerMachineGeree = gestion => MessageBox.Show(fenetre,
+                    "Ce PC est géré par une organisation (" + string.Join(", ", gestion) + ").\r\n\r\n"
+                    + "La routine appliquerait le profil chaque semaine, sans interface : ses réglages peuvent entrer en conflit avec les stratégies "
+                    + "de l'organisation, qui peut aussi interdire ce type d'outil. Sur un PC professionnel, demandez d'abord à votre service informatique.\r\n\r\nPlanifier quand même ?",
+                    "Routine sur un PC géré", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes,
                 ConfirmerRisque = titres => MessageBox.Show(fenetre,
                     "Ce profil contient des options classées Risqué :\r\n\r\n- " + string.Join("\r\n- ", titres)
                     + "\r\n\r\nLa routine les appliquera chaque semaine, sans interface ni confirmation. Planifier quand même ?",

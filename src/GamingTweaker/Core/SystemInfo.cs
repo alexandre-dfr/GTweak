@@ -27,11 +27,12 @@ namespace GamingTweaker.Core
                 }
             }
 
-            // Les quatre lectures WMI sont indépendantes : lancées en parallèle, elles coûtent le temps de la plus lente au lieu de leur somme.
+            // Les lectures WMI sont indépendantes : lancées en parallèle, elles coûtent le temps de la plus lente au lieu de leur somme.
             var processeurs = System.Threading.Tasks.Task.Run(() => Query("SELECT Name FROM Win32_Processor", "Name"));
             var cartes = System.Threading.Tasks.Task.Run(() => Query("SELECT Name FROM Win32_VideoController", "Name"));
             var chassis = System.Threading.Tasks.Task.Run(() => QueryChassis());
             var batteries = System.Threading.Tasks.Task.Run(() => Query("SELECT Name FROM Win32_Battery", "Name"));
+            var gestion = System.Threading.Tasks.Task.Run(() => MachineGeree.Detecter());
             foreach (var name in processeurs.Result)
             {
                 var v = NormalizeVendor(name);
@@ -43,6 +44,7 @@ namespace GamingTweaker.Core
                 if (v != "" && !facts.GpuVendors.Contains(v)) facts.GpuVendors.Add(v);
             }
             facts.EstPortable = EstPortable(chassis.Result, batteries.Result.Count > 0);
+            facts.Gestion = gestion.Result;
             facts.RamGo = RamGo();
             facts.ServiceExiste = ServiceExiste;
             facts.CleExiste = CleExiste;

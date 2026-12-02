@@ -33,7 +33,7 @@ namespace GamingTweaker.Core
             {
                 WindowsMajor = f.WindowsMajor, WindowsBuild = f.WindowsBuild, Edition = f.Edition, CpuVendor = f.CpuVendor,
                 GpuVendors = new List<string>(f.GpuVendors ?? new List<string>()), MachineName = f.MachineName, MachineGuid = f.MachineGuid,
-                EstPortable = f.EstPortable, RamGo = 0, ServiceExiste = null, CleExiste = null,
+                EstPortable = f.EstPortable, Gestion = new List<string>(f.Gestion ?? new List<string>()), RamGo = 0, ServiceExiste = null, CleExiste = null,
             };
         }
 

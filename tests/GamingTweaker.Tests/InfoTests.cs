@@ -59,5 +59,13 @@ namespace GamingTweaker.Tests
             Assert.Equal("65,0 °C", new SensorReading { Type = "Temperature", Value = 65f }.Affichage);
             Assert.Equal("--", new SensorReading { Type = "Load", Value = null }.Affichage);
         }
+
+        [Fact]
+        public void L_installation_de_PawnIO_previent_des_anti_triche()
+        {
+            Assert.Contains("Vanguard", PawnIoInstaller.AvertissementAntiTriche);
+            Assert.Contains("FACEIT", PawnIoInstaller.AvertissementAntiTriche);
+            Assert.Contains("désinstallez PawnIO", PawnIoInstaller.AvertissementAntiTriche);
+        }
     }
 }

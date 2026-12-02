@@ -157,6 +157,9 @@ namespace GamingTweaker.Ui
             set { Set(ref tuilesMateriel, value ?? MaterielPc.EnLecture()); }
         }
 
+        /// <summary>Gestions de la machine par une organisation (domaine, Entra ID, MDM) ; vide si aucune.</summary>
+        public IReadOnlyList<string> GestionMachine => facts?.Gestion ?? new List<string>();
+
         public string ResumePc
         {
             get
@@ -167,6 +170,7 @@ namespace GamingTweaker.Ui
                 if (!string.IsNullOrEmpty(facts.CpuVendor)) parts.Add("processeur " + facts.CpuVendor);
                 if (facts.GpuVendors != null && facts.GpuVendors.Count > 0) parts.Add("carte graphique " + string.Join(" / ", facts.GpuVendors));
                 if (facts.EstPortable) parts.Add("portable");
+                if (facts.EstGeree) parts.Add("géré par une organisation");
                 return string.Join(" · ", parts);
             }
         }
@@ -412,6 +416,13 @@ namespace GamingTweaker.Ui
             get { return miseAJourEnCours; }
             set { if (Set(ref miseAJourEnCours, value)) { Raise("TexteNouvelleVersion"); Raise("PeutMettreAJour"); } }
         }
+        private string avancementMiseAJour = "";
+        /// <summary>Avancement du téléchargement de la nouvelle version (« 12 Mo sur 40 Mo (30 %) ») ; vide avant le premier octet.</summary>
+        public string AvancementMiseAJour
+        {
+            get { return avancementMiseAJour; }
+            set { if (Set(ref avancementMiseAJour, value ?? "")) Raise("TexteNouvelleVersion"); }
+        }
         public bool PeutMettreAJour { get { return nouvelleVersion != null && !miseAJourEnCours; } }
         public string TexteBoutonMiseAJour { get { return nouvelleVersion != null && nouvelleVersion.PeutInstaller ? "Mettre à jour" : "Télécharger"; } }
 
@@ -422,7 +433,9 @@ namespace GamingTweaker.Ui
             get
             {
                 if (nouvelleVersion == null) return "";
-                if (miseAJourEnCours) return "Téléchargement de GamingTweaker " + nouvelleVersion.Version + " et vérification de son empreinte…";
+                if (miseAJourEnCours)
+                    return "Téléchargement de GamingTweaker " + nouvelleVersion.Version
+                        + (avancementMiseAJour.Length > 0 ? " : " + avancementMiseAJour : "") + ", puis vérification de sa signature…";
                 return "GamingTweaker " + nouvelleVersion.Version + " est disponible (vous avez la version " + MiseAJour.VersionCourante + ").";
             }
         }

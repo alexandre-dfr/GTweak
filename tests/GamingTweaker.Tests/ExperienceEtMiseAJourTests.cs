@@ -374,6 +374,68 @@ namespace GamingTweaker.Tests
             Assert.True(MiseAJour.TailleMaxExe >= 50L * 1024 * 1024);
         }
 
+        /// <summary>Flux réseau bloqué : la lecture ne se termine jamais.</summary>
+        private sealed class FluxBloque : Stream
+        {
+            public bool Ferme;
+            public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => 0; set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override System.Threading.Tasks.Task<int> ReadAsync(byte[] buffer, int offset, int count, System.Threading.CancellationToken ct)
+                => new System.Threading.Tasks.TaskCompletionSource<int>().Task;
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            protected override void Dispose(bool disposing) { Ferme = true; base.Dispose(disposing); }
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task Un_telechargement_bloque_s_arrete_apres_le_delai_d_inactivite()
+        {
+            var bloque = new FluxBloque();
+            var ex = await Assert.ThrowsAsync<TimeoutException>(() =>
+                MiseAJour.CopierBorneAsync(bloque, new MemoryStream(), 1000, inactivite: TimeSpan.FromMilliseconds(200)));
+            Assert.Contains("rien n'a été remplacé", ex.Message);
+            Assert.True(bloque.Ferme);   // le flux est fermé pour libérer la connexion
+        }
+
+        /// <summary>IProgress synchrone : Progress&lt;T&gt; rapporterait sur le pool, après la fin du test.</summary>
+        private sealed class Releve : IProgress<Avancement>
+        {
+            public readonly System.Collections.Generic.List<Avancement> Valeurs = new System.Collections.Generic.List<Avancement>();
+            public void Report(Avancement a) { lock (Valeurs) Valeurs.Add(a); }
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task Le_telechargement_rapporte_son_avancement()
+        {
+            var releve = new Releve();
+            var n = await MiseAJour.CopierBorneAsync(new MemoryStream(new byte[200000]), new MemoryStream(), 300000, releve, 200000, TimeSpan.FromSeconds(30));
+            Assert.Equal(200000L, n);
+            Assert.Equal(0L, releve.Valeurs[0].Recus);
+            Assert.Equal(200000L, releve.Valeurs[releve.Valeurs.Count - 1].Recus);
+            Assert.All(releve.Valeurs, a => Assert.Equal((long?)200000, a.Total));
+        }
+
+        [Fact]
+        public void L_avancement_est_decrit_en_mo()
+        {
+            const long Mo = 1024 * 1024;
+            Assert.Equal("12 Mo sur 40 Mo (30 %)", MiseAJour.DecrireAvancement(new Avancement(12 * Mo, 40 * Mo)));
+            Assert.Equal("12 Mo", MiseAJour.DecrireAvancement(new Avancement(12 * Mo, null)));
+            Assert.Equal("0 Mo sur 40 Mo (0 %)", MiseAJour.DecrireAvancement(new Avancement(0, 40 * Mo)));
+            Assert.Equal("50 Mo sur 40 Mo (100 %)", MiseAJour.DecrireAvancement(new Avancement(50 * Mo, 40 * Mo)));   // taille annoncée fausse
+        }
+
+        [Fact]
+        public void La_reponse_de_l_api_github_est_bornee()
+        {
+            Assert.InRange(MiseAJour.TailleMaxReponseApi, 64 * 1024, 8 * 1024 * 1024);
+            Assert.True(MiseAJour.InactiviteMax >= TimeSpan.FromSeconds(30));
+        }
+
         // ---------- Version portable et CI ----------
 
         private static string Racine() => Path.GetDirectoryName(Path.GetDirectoryName(Helpers.Couverture.Chemin()));

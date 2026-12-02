@@ -18,6 +18,9 @@ namespace GamingTweaker.Core
         public string MachineGuid { get; set; } = "";
         /// <summary>Vrai sur un portable (châssis portable ou batterie présente) : les options d'alimentation coûtent de l'autonomie.</summary>
         public bool EstPortable { get; set; }
+        /// <summary>Gestions détectées (domaine, Entra ID, MDM), en clair ; vide si la machine n'est pas gérée par une organisation.</summary>
+        public List<string> Gestion { get; set; } = new List<string>();
+        public bool EstGeree => Gestion != null && Gestion.Count > 0;
         /// <summary>Vrai si le service Windows existe (null : inconnu, la condition est alors acceptée).</summary>
         public Func<string, bool> ServiceExiste { get; set; }
         /// <summary>Vrai si la clé de registre (« HKLM\… » ou « HKCU\… ») existe (null : inconnu, la condition est alors acceptée).</summary>

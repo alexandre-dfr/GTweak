@@ -113,7 +113,7 @@ namespace GamingTweaker.Tests
 
         // ---------- Vue-modèle : delegués factices, aucune tâche réelle ----------
 
-        private static RoutineViewModel Vm(string optionsJson, System.Collections.Generic.List<RoutineConfig> installs, out string dossier, Func<System.Collections.Generic.IReadOnlyList<string>, bool> confirmer = null, string nomProfil = "gaming")
+        private static RoutineViewModel Vm(string optionsJson, System.Collections.Generic.List<RoutineConfig> installs, out string dossier, Func<System.Collections.Generic.IReadOnlyList<string>, bool> confirmer = null, string nomProfil = "gaming", MachineFacts facts = null)
         {
             dossier = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gt-routine-vm-" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(dossier);
@@ -124,7 +124,7 @@ namespace GamingTweaker.Tests
                 new CatalogItem { Id = "opt.risque", Menu = "Optimisation", Groupe = "G", Titre = "Dangereux", Description = "d", Risque = RiskLevel.Risque },
             };
             var paths = new DataPaths { ProfilsDir = dossier, MachineDir = dossier, SessionsDir = System.IO.Path.Combine(dossier, "S"), QuarantineDir = System.IO.Path.Combine(dossier, "Q") };
-            var main = new GamingTweaker.Ui.MainViewModel(cat, new MachineFacts(), paths, its => System.Threading.Tasks.Task.FromResult(new System.Collections.Generic.Dictionary<string, DetectState>()), null, o => true);
+            var main = new GamingTweaker.Ui.MainViewModel(cat, facts ?? new MachineFacts(), paths, its => System.Threading.Tasks.Task.FromResult(new System.Collections.Generic.Dictionary<string, DetectState>()), null, o => true);
             main.ProfilSelectionne = nomProfil;
             return new RoutineViewModel(main, c => installs.Add(c), () => { }, () => new RoutineEtat { Existe = false }) { ConfirmerRisque = confirmer };
         }
@@ -155,6 +155,25 @@ namespace GamingTweaker.Tests
             await vm.PlanifierAsync();
             Assert.Empty(installs); Assert.Equal("Dangereux", vu);
             vm.ConfirmerRisque = t => true;
+            await vm.PlanifierAsync();
+            Assert.Single(installs);
+            try { System.IO.Directory.Delete(dossier, true); } catch (System.IO.IOException) { }
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task Machine_geree_exige_la_confirmation()
+        {
+            var installs = new System.Collections.Generic.List<RoutineConfig>(); string dossier;
+            var facts = new MachineFacts { Gestion = { "domaine Active Directory" } };
+            var vm = Vm("[\"opt.sur\"]", installs, out dossier, facts: facts);
+            await vm.PlanifierAsync();                 // aucune confirmation configurée : refus
+            Assert.Empty(installs);
+            Assert.Equal(RoutineViewModel.MessageMachineGeree, vm.Message);
+            string vu = null;
+            vm.ConfirmerMachineGeree = g => { vu = string.Join(",", g); return false; };
+            await vm.PlanifierAsync();
+            Assert.Empty(installs); Assert.Equal("domaine Active Directory", vu);
+            vm.ConfirmerMachineGeree = g => true;
             await vm.PlanifierAsync();
             Assert.Single(installs);
             try { System.IO.Directory.Delete(dossier, true); } catch (System.IO.IOException) { }
