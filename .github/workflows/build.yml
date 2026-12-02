@@ -73,6 +73,8 @@ jobs:
           if ($env:GITHUB_REF_TYPE -ne 'tag' -and $ref -eq 'main' -and $versionProjet -match '^\d+\.\d+\.\d+$') {
             gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/v$versionProjet" --silent 2>$null
             $nouvelle = ($LASTEXITCODE -ne 0)
+            # Tag absent = 404 attendu : sans cette remise à zéro, pwsh termine l'étape avec le code de sortie de « gh ».
+            $global:LASTEXITCODE = 0
           }
           if ($nouvelle) {
             Write-Host "Version $versionProjet pas encore publiée : release stable v$versionProjet."

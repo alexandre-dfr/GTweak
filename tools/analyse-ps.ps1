@@ -7,7 +7,15 @@ param([string]$Resume)
 $ErrorActionPreference = 'Stop'
 $version = '1.23.0'
 if (-not (Get-Module -ListAvailable PSScriptAnalyzer | Where-Object { $_.Version -eq [version]$version })) {
-    Install-Module PSScriptAnalyzer -RequiredVersion $version -Scope CurrentUser -Force -Repository PSGallery
+    # Certaines images Windows de GitHub n'enregistrent plus PSGallery pour PowerShellGet : on passe par PSResourceGet s'il est là,
+    # sinon on réenregistre le dépôt par défaut avant Install-Module.
+    if (Get-Command Install-PSResource -ErrorAction SilentlyContinue) {
+        if (-not (Get-PSResourceRepository -Name PSGallery -ErrorAction SilentlyContinue)) { Register-PSResourceRepository -PSGallery }
+        Install-PSResource -Name PSScriptAnalyzer -Version $version -Scope CurrentUser -Repository PSGallery -TrustRepository -Quiet
+    } else {
+        if (-not (Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue)) { Register-PSRepository -Default }
+        Install-Module PSScriptAnalyzer -RequiredVersion $version -Scope CurrentUser -Force -Repository PSGallery
+    }
 }
 Import-Module PSScriptAnalyzer -RequiredVersion $version
 
