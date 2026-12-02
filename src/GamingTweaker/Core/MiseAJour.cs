@@ -369,21 +369,15 @@ namespace GamingTweaker.Core
 
         private static async Task TelechargerAsync(string url, string destination, IProgress<Avancement> progression)
         {
-            Tls.Activer();
-            // Le délai du client ne couvre que l'attente des en-têtes (ResponseHeadersRead) ; la lecture du corps est surveillée par
-            // CopierBorneAsync (délai d'inactivité).
-            using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(60) })
+            // Le délai de 60 s ne couvre que l'attente des en-têtes ; la lecture du corps est surveillée par CopierBorneAsync (délai d'inactivité).
+            using (var r = await Reseau.GetAsync(url, TimeSpan.FromSeconds(60)).ConfigureAwait(false))
             {
-                c.DefaultRequestHeaders.UserAgent.ParseAdd("GamingTweaker/" + VersionCourante);
-                using (var r = await c.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
-                {
-                    r.EnsureSuccessStatusCode();
-                    var annonce = r.Content.Headers.ContentLength;
-                    if (annonce.HasValue && annonce.Value > TailleMaxExe) throw new InvalidDataException(MessageTropGros(annonce.Value));
-                    using (var src = await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                    using (var dst = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                        await CopierBorneAsync(src, dst, TailleMaxExe, progression, annonce, InactiviteMax).ConfigureAwait(false);
-                }
+                r.EnsureSuccessStatusCode();
+                var annonce = r.Content.Headers.ContentLength;
+                if (annonce.HasValue && annonce.Value > TailleMaxExe) throw new InvalidDataException(MessageTropGros(annonce.Value));
+                using (var src = await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                using (var dst = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    await CopierBorneAsync(src, dst, TailleMaxExe, progression, annonce, InactiviteMax).ConfigureAwait(false);
             }
         }
 
@@ -446,34 +440,15 @@ namespace GamingTweaker.Core
             return "le fichier téléchargé dépasse " + (TailleMaxExe / (1024 * 1024)) + " Mo (" + (taille / (1024 * 1024)) + " Mo ou plus) : téléchargement arrêté, rien n'a été remplacé.";
         }
 
-        private static async Task<string> LireSignatureAsync(string url)
+        private static Task<string> LireSignatureAsync(string url)
         {
-            Tls.Activer();
-            using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = SignatureRelease.TailleMaxFichier })
-            {
-                c.DefaultRequestHeaders.UserAgent.ParseAdd("GamingTweaker/" + VersionCourante);
-                using (var r = await c.GetAsync(url).ConfigureAwait(false))
-                {
-                    r.EnsureSuccessStatusCode();
-                    return await r.Content.ReadAsStringAsync().ConfigureAwait(false);
-                }
-            }
+            return Reseau.LireTexteAsync(url, TimeSpan.FromSeconds(30), SignatureRelease.TailleMaxFichier);
         }
 
-        private static async Task<string> HttpGetAsync(string url)
+        /// <summary>API GitHub (qui refuse les requêtes sans User-Agent) ; aucun identifiant de la machine ou de l'utilisateur n'est envoyé. Échec HTTP : null.</summary>
+        private static Task<string> HttpGetAsync(string url)
         {
-            Tls.Activer();
-            using (var c = new HttpClient { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = TailleMaxReponseApi })
-            {
-                // L'API GitHub refuse les requêtes sans User-Agent ; aucun identifiant de la machine ou de l'utilisateur n'est envoyé.
-                c.DefaultRequestHeaders.UserAgent.ParseAdd("GamingTweaker/" + VersionCourante);
-                c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-                using (var r = await c.GetAsync(url).ConfigureAwait(false))
-                {
-                    if (!r.IsSuccessStatusCode) return null;
-                    return await r.Content.ReadAsStringAsync().ConfigureAwait(false);
-                }
-            }
+            return Reseau.LireTexteAsync(url, TimeSpan.FromSeconds(10), TailleMaxReponseApi, "application/vnd.github+json", true, true);
         }
     }
 
