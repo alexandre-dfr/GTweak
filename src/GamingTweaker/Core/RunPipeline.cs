@@ -343,19 +343,7 @@ namespace GamingTweaker.Core
             try { return VersionAppli.Texte; } catch (Exception) { return "?"; }
         }
 
-        private static string BuildWindows()
-        {
-            try
-            {
-                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
-                {
-                    if (k == null) return "?";
-                    var build = Convert.ToString(k.GetValue("CurrentBuildNumber")); var ubr = k.GetValue("UBR");
-                    return string.IsNullOrEmpty(build) ? "?" : build + (ubr == null ? "" : "." + ubr);
-                }
-            }
-            catch (Exception) { return "?"; }
-        }
+        private static string BuildWindows() { return PaquetSupport.BuildWindows(); }
 
         private static string Libelle(OutcomeStatus s)
         {

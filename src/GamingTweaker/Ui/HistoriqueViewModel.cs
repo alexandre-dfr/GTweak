@@ -14,7 +14,8 @@ using Newtonsoft.Json.Converters;
 
 namespace GamingTweaker.Ui
 {
-    public class HistoriqueViewModel : ObservableObject
+    /// <summary>Historique : sessions et annulation, quarantaine (ce fichier) ; mesures, désinstallation et rapport de support (fichiers partiels).</summary>
+    public partial class HistoriqueViewModel : ObservableObject
     {
         public const string DureeReleveTexte = "30 s";
         public static readonly TimeSpan DureeReleve = TimeSpan.FromSeconds(30);
@@ -69,56 +70,6 @@ namespace GamingTweaker.Ui
         public ICommand ComparerCommand { get; private set; }
         public ICommand DesinstallerCommand { get; private set; }
 
-        /// <summary>Désinstallation (aperçu si faux, exécution si vrai) ; remplaçable dans les tests. Par défaut : Desinstallation.Executer.</summary>
-        public Func<bool, BilanDesinstallation> Desinstaller { get; set; } = confirme => Desinstallation.Executer(confirme);
-        /// <summary>Appelée quand la désinstallation a été exécutée (l'application se ferme).</summary>
-        public Action ApresDesinstallation { get; set; }
-        /// <summary>« Tout restaurer » (tous les menus) proposé avant la désinstallation ; null : non proposé.</summary>
-        public Func<Task<ResultatRestauration>> ToutRestaurer { get; set; }
-        /// <summary>Question « tout restaurer d'abord ? » (texte, vrai pour restaurer) ; null : non proposée.</summary>
-        public Func<string, bool> ProposerToutRestaurer { get; set; }
-
-        public const string QuestionRestaurerAvant =
-            "Des réglages appliqués par GamingTweaker sont encore en place. La désinstallation supprime leurs journaux d'annulation : "
-            + "ils ne pourront plus être annulés par GamingTweaker.\r\n\r\nTout restaurer d'abord (recommandé) ?\r\n\r\n"
-            + "Oui : tout restaurer, puis désinstaller.\r\nNon : désinstaller en gardant les réglages.";
-
-        /// <summary>
-        /// Aperçu (routine, sessions, quarantaine) puis confirmation explicite ; les réglages appliqués ne sont pas annulés par la désinstallation,
-        /// le texte le rappelle. Sous le verrou d'instance (pris dans Desinstallation.Executer).
-        /// </summary>
-        public async Task DesinstallerAsync()
-        {
-            if (enCours) return;
-            EnCours = true;
-            try
-            {
-                var apercu = await Task.Run(() => Desinstaller(false));
-                if (apercu.Avertissements.Any(a => a.Contains("autre exécution"))) { Message = apercu.Avertissements[0]; return; }
-                // Réglages encore appliqués (sessions avec journaux) : « Tout restaurer » proposé avant que les journaux disparaissent.
-                if (apercu.Avertissements.Any(a => a.StartsWith("Les réglages appliqués", StringComparison.Ordinal))
-                    && ToutRestaurer != null && ProposerToutRestaurer != null && ProposerToutRestaurer(QuestionRestaurerAvant))
-                {
-                    var r = await ToutRestaurer();
-                    if (r != null && (r.Echecs.Count > 0 || r.IgnoreesAutreCompte.Count > 0))
-                    {
-                        var restes = r.Echecs.Concat(r.IgnoreesAutreCompte).ToList();
-                        if (Confirmer == null || !Confirmer("Certains réglages n'ont pas été restaurés :\r\n- " + string.Join("\r\n- ", restes)
-                            + "\r\n\r\nDésinstaller quand même ?"))
-                        { Message = "Désinstallation annulée : " + restes.Count + " réglage(s) n'ont pas été restaurés."; return; }
-                    }
-                    apercu.Avertissements.RemoveAll(a => a.StartsWith("Les réglages appliqués", StringComparison.Ordinal));
-                }
-                var texte = string.Join("\r\n", apercu.Actions.Concat(apercu.Avertissements.Select(a => "Attention : " + a)))
-                    + "\r\n\r\nL'application se fermera ; GamingTweaker.exe lui-même reste à supprimer à la main.\r\n\r\nDésinstaller maintenant ?";
-                if (Confirmer == null || !Confirmer(texte)) { Message = "Désinstallation annulée."; return; }
-                var bilan = await Task.Run(() => Desinstaller(true));
-                Message = string.Join(" ", bilan.Actions.Concat(bilan.Avertissements.Select(a => "Attention : " + a)));
-                if (bilan.Code != 2 && ApresDesinstallation != null) ApresDesinstallation();
-            }
-            catch (Exception ex) { Message = "Désinstallation impossible : " + ex.Message; }
-            finally { EnCours = false; }
-        }
 
         /// <summary>Confirmation (texte, vrai pour continuer) : conflits d'annulation, suppression définitive.</summary>
         public Func<string, bool> Confirmer { get; set; }
@@ -409,135 +360,5 @@ namespace GamingTweaker.Ui
             }, "Une autre exécution de GamingTweaker est en cours : rien n'a été supprimé.");
             Charger();
         }
-
-        // ---------- Mesures ----------
-
-        public async Task ReleverAsync()
-        {
-            if (enReleve) return;
-            EnReleve = true; Progression = 0;
-            Message = "Relevé en cours (" + DureeReleveTexte + ") : ne lancez rien d'autre pour une mesure représentative.";
-            try
-            {
-                var p = new Progress<double>(v => Progression = v);
-                var s = await prendre(DureeReleve, p, CancellationToken.None);
-                Mesures.Save(s, paths.MachineDir);
-                Message = "Relevé enregistré." + (string.IsNullOrEmpty(s.Note) ? "" : " " + s.Note);
-                Charger();
-            }
-            catch (Exception ex) { Message = "Relevé impossible : " + ex.Message; }
-            finally { EnReleve = false; }
-        }
-
-        public void Comparer()
-        {
-            var deux = Releves.Where(r => r.IsChecked).Select(r => r.Mesure).OrderBy(m => m.Date, StringComparer.Ordinal).ToList();
-            if (deux.Count != 2) { Comparaison = "Cochez exactement deux relevés."; return; }
-            Comparaison = FormaterComparaison(deux[0], deux[1]);
-        }
-
-        public static string FormaterComparaison(MesureSnapshot a, MesureSnapshot b)
-        {
-            var d = Mesures.Compare(a, b);
-            Func<double?, string> ec = v => v.HasValue ? (v.Value > 0 ? "+" : "") + v.Value.ToString("0.00", CultureInfo.CurrentCulture) + " point(s)" : "n/d";
-            int mieux = 0, moins = 0;
-            // Verdict d'une ligne : « moinsEstMieux » vrai si une baisse est un progrès ; en dessous du seuil, stable.
-            Func<double?, double, bool, string> verdict = (delta, seuil, moinsEstMieux) =>
-            {
-                if (!delta.HasValue || Math.Abs(delta.Value) < seuil) return "stable";
-                bool progres = moinsEstMieux ? delta.Value < 0 : delta.Value > 0;
-                if (progres) mieux++; else moins++;
-                return progres ? "mieux" : "moins bien";
-            };
-            var sb = new StringBuilder();
-            sb.AppendLine("Du relevé du " + a.Date + " à celui du " + b.Date + " :");
-            sb.AppendLine("Temps DPC : " + ReleveLigne.Pct(a.DpcTime) + " → " + ReleveLigne.Pct(b.DpcTime) + " (" + ec(d.DpcTime) + ") : " + verdict(d.DpcTime, 0.05, true));
-            sb.AppendLine("Temps d'interruptions : " + ReleveLigne.Pct(a.InterruptTime) + " → " + ReleveLigne.Pct(b.InterruptTime) + " (" + ec(d.InterruptTime) + ") : " + verdict(d.InterruptTime, 0.05, true));
-            if (a.Cpu.HasValue || b.Cpu.HasValue)
-                sb.AppendLine("Processeur au repos : " + ReleveLigne.Pct(a.Cpu) + " → " + ReleveLigne.Pct(b.Cpu) + " (" + ec(d.Cpu) + ") : " + verdict(d.Cpu, 0.5, true));
-            sb.AppendLine("Services en cours : " + a.Services + " → " + b.Services + " (" + Signe(d.Services) + ") : " + verdict(d.Services, 1, true));
-            sb.AppendLine("Processus : " + a.Processus + " → " + b.Processus + " (" + Signe(d.Processus) + ") : " + verdict(d.Processus, 3, true));
-            if (a.Demarrage.HasValue || b.Demarrage.HasValue)
-                sb.AppendLine("Programmes au démarrage : " + (a.Demarrage.HasValue ? a.Demarrage.ToString() : "n/d") + " → " + (b.Demarrage.HasValue ? b.Demarrage.ToString() : "n/d") + " : " + verdict(d.Demarrage, 1, true));
-            sb.AppendLine("Mémoire disponible : " + a.RamDisponibleMo + " Mo → " + b.RamDisponibleMo + " Mo (" + Signe(d.RamDisponibleMo) + " Mo) : " + verdict(d.RamDisponibleMo, 200, false));
-            sb.Append("Bilan : " + mieux + " mesure(s) en progrès, " + moins + " en recul. Relevés à faire dans les mêmes conditions (même programmes ouverts, PC au repos).");
-            return sb.ToString();
-        }
-
-        /// <summary>« Avant / après » : les deux relevés cochés s'il y en a exactement deux, sinon les deux plus récents.</summary>
-        public void AvantApres()
-        {
-            if (Releves.Count(r => r.IsChecked) == 2) Comparer();
-            else ComparerDerniers();
-        }
-
-        /// <summary>Compare les deux relevés les plus récents (avant / après une optimisation), sans avoir à les cocher.</summary>
-        public void ComparerDerniers()
-        {
-            var deux = Releves.Select(r => r.Mesure).OrderByDescending(m => m.Date, StringComparer.Ordinal).Take(2).OrderBy(m => m.Date, StringComparer.Ordinal).ToList();
-            if (deux.Count < 2) { Comparaison = "Faites un relevé avant d'optimiser, puis un autre après : la comparaison montre ce qui a changé."; return; }
-            Comparaison = FormaterComparaison(deux[0], deux[1]);
-        }
-
-        // ---------- Mesures en jeu (FPS avant / après) ----------
-
-        /// <summary>Source du compteur en jeu, partagée avec la surimpression ; null : mesure en jeu indisponible.</summary>
-        public ISourceCompteur SourceJeu { get; set; }
-        /// <summary>Enregistrement d'une partie ; remplaçable dans les tests.</summary>
-        public Func<ISourceCompteur, TimeSpan, TimeSpan, IProgress<int>, CancellationToken, Task<MesureJeu>> EnregistrerPartie { get; set; } = MesuresJeu.EnregistrerAsync;
-        public TimeSpan AttentePartie { get; set; } = MesuresJeu.Attente;
-        public TimeSpan DureePartie { get; set; } = MesuresJeu.Duree;
-
-        public ObservableCollection<MesureJeu> Parties { get; } = new ObservableCollection<MesureJeu>();
-        public ICommand MesurerPartieCommand { get; private set; }
-        public ICommand AnnulerPartieCommand { get; private set; }
-        public ICommand ComparerPartiesCommand { get; private set; }
-
-        private bool enPartie;
-        private CancellationTokenSource annulationPartie;
-        public bool EnPartie { get { return enPartie; } private set { if (Set(ref enPartie, value)) CommandManager.InvalidateRequerySuggested(); } }
-
-        private string etatPartie = "";
-        /// <summary>« Revenez dans le jeu : début dans 8 s », puis « Mesure en cours : 42 s ».</summary>
-        public string EtatPartie { get { return etatPartie; } private set { Set(ref etatPartie, value ?? ""); } }
-
-        public const string AidePartie =
-            "Lancez votre jeu, cliquez sur « Mesurer une partie », puis revenez dans le jeu : la mesure commence 10 s plus tard et dure 60 s "
-            + "(FPS et 1 % bas de la fenêtre au premier plan, rien n'est injecté dans le jeu). Faites-en une avant d'optimiser et une après, "
-            + "sur la même scène et avec les mêmes réglages graphiques, puis « Comparer les parties ».";
-        public string TexteAidePartie { get { return AidePartie; } }
-
-        public async Task MesurerPartieAsync()
-        {
-            if (enPartie || SourceJeu == null) return;
-            EnPartie = true;
-            var cts = new CancellationTokenSource();
-            annulationPartie = cts;
-            EtatPartie = "Revenez dans le jeu…";
-            try
-            {
-                var p = new Progress<int>(s => EtatPartie = s < 0 ? "Revenez dans le jeu : la mesure commence dans " + (-s) + " s." : "Mesure en cours : encore " + s + " s.");
-                var m = await EnregistrerPartie(SourceJeu, AttentePartie, DureePartie, p, cts.Token);
-                MesuresJeu.Save(m, paths.MachineDir);
-                Message = m.FpsMoyen.HasValue
-                    ? "Partie mesurée : " + m.Libelle + "." + (string.IsNullOrEmpty(m.Note) ? "" : " Attention : " + m.Note + ".")
-                    : "Aucune image mesurée : " + (m.Note ?? "le jeu n'était pas au premier plan") + ". Le jeu doit être en plein écran sans bordure ou en fenêtre.";
-                Charger();
-            }
-            catch (OperationCanceledException) { Message = "Mesure de la partie annulée."; }
-            catch (Exception ex) { Message = "Mesure de la partie impossible : " + ex.Message; }
-            finally { EnPartie = false; EtatPartie = ""; annulationPartie = null; cts.Dispose(); }
-        }
-
-        /// <summary>Compare la partie la plus récente à la précédente du même jeu.</summary>
-        public void ComparerParties()
-        {
-            var b = Parties.FirstOrDefault(m => m.FpsMoyen.HasValue);
-            var a = b == null ? null : Parties.Where(m => m != b && m.FpsMoyen.HasValue && string.Equals(m.Jeu, b.Jeu, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
-            if (a == null) { Comparaison = "Mesurez deux parties du même jeu (une avant d'optimiser, une après) : la comparaison montre ce qui a changé."; return; }
-            Comparaison = MesuresJeu.Comparer(a, b);
-        }
-
-        private static string Signe(long v) { return (v > 0 ? "+" : "") + v.ToString(CultureInfo.CurrentCulture); }
     }
 }

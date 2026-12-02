@@ -77,6 +77,8 @@
   <ItemGroup>
     <Reference Include="System.Management" />
     <Reference Include="System.Net.Http" />
+    <!-- Rapport pour le support (.zip) : ZipArchive. -->
+    <Reference Include="System.IO.Compression" />
     <Reference Include="System.ServiceProcess" />
     <!-- Icône de la zone de notification (NotifyIcon) : aucune autre partie de l'interface n'utilise Windows Forms. -->
     <Reference Include="System.Windows.Forms" />

@@ -96,6 +96,8 @@
         </Grid.RowDefinitions>
 
         <DockPanel Margin="0,0,0,12" LastChildFill="True">
+            <Button DockPanel.Dock="Right" Content="Rapport pour le support…" Command="{Binding CreerRapportSupportCommand}" Margin="16,0,0,0"
+                    ToolTip="Rassemble dans un .zip les journaux d'erreurs, le journal de l'appli et les rapports des 3 dernières sessions, avec un résumé du PC. Nom d'utilisateur et nom du PC remplacés ; rien n'est envoyé automatiquement."/>
             <Button DockPanel.Dock="Right" Content="Désinstaller GamingTweaker…" Command="{Binding DesinstallerCommand}" Margin="16,0,0,0"
                     ToolTip="Retire la routine planifiée et le dossier de données (sessions, journaux d'annulation, quarantaine) après un aperçu et une confirmation. Les réglages appliqués ne sont pas annulés : utilisez d'abord « Tout restaurer »."/>
             <StackPanel Orientation="Horizontal">

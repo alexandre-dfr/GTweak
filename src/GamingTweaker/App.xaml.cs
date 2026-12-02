@@ -150,6 +150,25 @@ namespace GamingTweaker
                 ApresAnnulation = () => { var _ = vm.DetectAsync(); },
                 ProposerToutRestaurer = texte => MessageBox.Show(fenetre, texte, "Désinstaller GamingTweaker", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes,
                 ToutRestaurer = () => vm.ToutRestaurerAsync(),
+                Facts = facts,
+                ChoisirDestinationSupport = nom =>
+                {
+                    var d = new Microsoft.Win32.SaveFileDialog
+                    {
+                        Title = "Enregistrer le rapport pour le support", FileName = nom, DefaultExt = ".zip", Filter = "Archive ZIP (*.zip)|*.zip",
+                        InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    };
+                    return d.ShowDialog(fenetre) == true ? d.FileName : null;
+                },
+                ApresRapportSupport = chemin =>
+                {
+                    try { SystemExe.MontrerDansExplorateur(chemin); } catch (Exception ex) { TraceAppli.Erreur("rapport pour le support : explorateur", ex); }
+                    if (MessageBox.Show(fenetre, "Le rapport est enregistré :\r\n" + chemin + "\r\n\r\nOuvrir la page « Signaler un problème » sur GitHub pour le joindre ?",
+                            "Rapport pour le support", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
+                    {
+                        try { SystemExe.OuvrirUrl(PaquetSupport.AdresseIssue); } catch (Exception ex) { TraceAppli.Erreur("rapport pour le support : navigateur", ex); }
+                    }
+                },
                 ApresDesinstallation = () =>
                 {
                     // Le dossier de données vient d'être supprimé : le journal applicatif ne doit pas le recréer.
