@@ -102,11 +102,28 @@ namespace GamingTweaker.Ui
         /// <summary>Ouvre une page des Paramètres de Windows (« ms-settings:… ») ; branché par l'application.</summary>
         public Action<string> OuvrirParametres { get; set; }
 
-        /// <summary>« option:id » : ouvre son menu et la coche ; « menu:nom » : ouvre le menu ; « ms-settings:… » : page des Paramètres.</summary>
+        /// <summary>
+        /// « option:id » : ouvre son menu et la coche ; « options:a,b » : coche celles qui existent sur ce PC ; « menu:nom » : ouvre le menu ;
+        /// « ms-settings:… » : page des Paramètres ; « https://… » : page officielle dans le navigateur.
+        /// </summary>
         public void ExecuterActionDiagnostic(string action)
         {
             if (string.IsNullOrEmpty(action)) return;
-            if (action.StartsWith("option:", StringComparison.Ordinal))
+            if (action.StartsWith("options:", StringComparison.Ordinal))
+            {
+                var ids = action.Substring(8).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                var trouvees = ids.Select(id => Options.FirstOrDefault(x => x.Id == id)).Where(o => o != null).ToList();
+                if (trouvees.Count == 0) { Message = "Ces options ne sont pas disponibles sur ce PC."; return; }
+                Recherche = ""; MenuCourant = trouvees[0].Menu;
+                foreach (var o in trouvees) o.IsChecked = true;
+                var cochees = trouvees.Where(o => o.IsChecked).ToList();
+                Message = cochees.Count == 0 ? "" : cochees.Count + " option(s) cochée(s) : " + string.Join(", ", cochees.Select(o => "« " + o.Titre + " »")) + ". Vérifiez avec « Aperçu », puis « LANCER ».";
+            }
+            else if (action.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                try { SystemExe.OuvrirUrl(action); } catch (Exception ex) { Message = "Impossible d'ouvrir le navigateur (" + ex.Message + "). Adresse : " + action; }
+            }
+            else if (action.StartsWith("option:", StringComparison.Ordinal))
             {
                 var o = Options.FirstOrDefault(x => x.Id == action.Substring(7));
                 if (o == null) { Message = "Cette option n'est pas disponible sur ce PC."; return; }

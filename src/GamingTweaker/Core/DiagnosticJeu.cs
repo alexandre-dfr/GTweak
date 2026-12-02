@@ -52,6 +52,23 @@ namespace GamingTweaker.Core
     /// </summary>
     public static class DiagnosticJeu
     {
+        /// <summary>Nettoyages Sûr qui libèrent le plus de place sur le disque système (fichiers temporaires, cache Windows Update, vidages, miniatures, magasin de composants).</summary>
+        public const string ActionNettoyage = "options:cln.temp,cln.wu-cache,cln.crash,cln.thumbs,cln.dism";
+
+        /// <summary>
+        /// Décision pure (testée) : action proposée pour un pilote graphique ancien. NVIDIA : l'option de mise à jour du pilote ;
+        /// AMD et Intel (sans mise à jour intégrée) : la page officielle des pilotes ; inconnu : le menu Mises à jour.
+        /// </summary>
+        public static KeyValuePair<string, string> ActionPilote(string nomGpu)
+        {
+            var n = nomGpu ?? "";
+            if (n.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0) return new KeyValuePair<string, string>("Cocher la mise à jour du pilote", "option:upd.nvidia");
+            if (n.IndexOf("AMD", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0)
+                return new KeyValuePair<string, string>("Page des pilotes AMD", Lists.GpuDriverProvider.LienAmd);
+            if (n.IndexOf("Intel", StringComparison.OrdinalIgnoreCase) >= 0) return new KeyValuePair<string, string>("Page des pilotes Intel", Lists.GpuDriverProvider.LienIntel);
+            return new KeyValuePair<string, string>("Ouvrir les Mises à jour", "menu:Mises à jour");
+        }
+
         public const string PlanEquilibre = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
         /// <summary>Vitesse nominale lue dans la référence du module (F4-3200C16, CMK16GX4M2B3200C16, KF432C16 → 3200), ou 0.</summary>
@@ -124,7 +141,7 @@ namespace GamingTweaker.Core
                 var part = (double)m.LibreSysteme.Value / m.TotalSysteme.Value;
                 if (go < 20 || part < 0.10)
                     l.Add(new PointDiag { Niveau = NiveauDiag.Attention, Titre = "Disque système presque plein (" + go.ToString("0", CultureInfo.GetCultureInfo("fr-FR")) + " Go libres)",
-                        Detail = "Windows, le cache des shaders et les mises à jour des jeux ont besoin de place : en dessous de 10 % libres, les chargements et les mises à jour ralentissent.", ActionTexte = "Ouvrir le Nettoyage", Action = "menu:Nettoyage" });
+                        Detail = "Windows, le cache des shaders et les mises à jour des jeux ont besoin de place : en dessous de 10 % libres, les chargements et les mises à jour ralentissent.", ActionTexte = "Cocher le nettoyage", Action = ActionNettoyage });
                 else
                     l.Add(new PointDiag { Niveau = NiveauDiag.Ok, Titre = "Espace disque suffisant (" + go.ToString("0", CultureInfo.GetCultureInfo("fr-FR")) + " Go libres)", Detail = "" });
             }
@@ -136,7 +153,7 @@ namespace GamingTweaker.Core
                 var date = m.DatePiloteGpu.Value.ToString("d MMMM yyyy", CultureInfo.GetCultureInfo("fr-FR"));
                 if (jours > 180)
                     l.Add(new PointDiag { Niveau = NiveauDiag.Attention, Titre = "Pilote graphique ancien (" + date + ")",
-                        Detail = (string.IsNullOrEmpty(m.NomGpu) ? "" : m.NomGpu + " : ") + "les pilotes récents apportent des optimisations pour les jeux sortis depuis et des corrections de stabilité.", ActionTexte = "Ouvrir les Mises à jour", Action = "menu:Mises à jour" });
+                        Detail = (string.IsNullOrEmpty(m.NomGpu) ? "" : m.NomGpu + " : ") + "les pilotes récents apportent des optimisations pour les jeux sortis depuis et des corrections de stabilité.", ActionTexte = ActionPilote(m.NomGpu).Key, Action = ActionPilote(m.NomGpu).Value });
                 else
                     l.Add(new PointDiag { Niveau = NiveauDiag.Ok, Titre = "Pilote graphique récent (" + date + ")", Detail = m.NomGpu ?? "" });
             }
