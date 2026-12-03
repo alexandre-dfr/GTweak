@@ -27,8 +27,53 @@ namespace GamingTweaker.Tests
 
         // ---------- Décision pure ----------
 
-        private static EntreeProtection E(bool racine = false, bool dossier = true, bool lien = false, int liens = 1, string proprio = Admins, bool daclSure = true, bool volumeInattendu = false)
-            => new EntreeProtection { EstRacine = racine, EstDossier = dossier, EstLien = lien, NombreLiens = liens, ProprietaireSid = proprio, DaclSure = daclSure, EstVolumeInattendu = volumeInattendu };
+        private static EntreeProtection E(bool racine = false, bool dossier = true, bool lien = false, int liens = 1, string proprio = Admins, bool daclSure = true, bool volumeInattendu = false,
+            bool neutralise = true, bool temporaire = false)
+            => new EntreeProtection { EstRacine = racine, EstDossier = dossier, EstLien = lien, NombreLiens = liens, ProprietaireSid = proprio, DaclSure = daclSure, EstVolumeInattendu = volumeInattendu,
+                ProprietaireNeutralise = neutralise, EstTemporaire = temporaire };
+
+        [Fact]
+        public void Dans_Run_un_element_au_nom_de_l_utilisateur_est_repare_ailleurs_refuse()
+        {
+            // winget lancé élevé crée Run\WinGet au nom de l'utilisateur : DACL protégée réécrite (OWNER RIGHTS), pas de refus.
+            Assert.Equal(ActionProtection.Appliquer, DossierProtege.Decider(E(proprio: Utilisateur, temporaire: true, neutralise: false), true, @"Run\WinGet").Action);
+            Assert.Equal(ActionProtection.Appliquer, DossierProtege.Decider(E(dossier: false, proprio: Utilisateur, temporaire: true), true, @"Run\WinGet\x").Action);
+            // Les autres refus restent, même dans Run.
+            Assert.Equal(ActionProtection.Refuser, DossierProtege.Decider(E(lien: true, proprio: Utilisateur, temporaire: true), true, @"Run\j").Action);
+            Assert.Equal(ActionProtection.Refuser, DossierProtege.Decider(E(dossier: false, liens: 2, temporaire: true), true, @"Run\f").Action);
+            // Hors de Run, et pour la racine : toujours refusé.
+            Assert.Equal(ActionProtection.Refuser, DossierProtege.Decider(E(proprio: Utilisateur), true, @"Machines\x").Action);
+            Assert.Equal(ActionProtection.Refuser, DossierProtege.Decider(E(racine: true, proprio: Utilisateur, temporaire: true), true, @"C:\x").Action);
+        }
+
+        [Fact]
+        public void Une_dacl_sans_owner_rights_est_reecrite_en_mode_eleve_seulement()
+        {
+            Assert.Equal(ActionProtection.Appliquer, DossierProtege.Decider(E(neutralise: false), true, "d").Action);
+            Assert.Equal(ActionProtection.Aucune, DossierProtege.Decider(E(neutralise: false), false, "d").Action);
+            Assert.Equal(ActionProtection.Aucune, DossierProtege.Decider(E(neutralise: true), true, "d").Action);
+        }
+
+        [Fact]
+        public void Owner_rights_ne_compte_que_s_il_s_applique_a_l_element()
+        {
+            Assert.True(DossierProtege.ProprietaireNeutralise(new[] { new AceInfo { Sid = "S-1-3-4", Masque = 0x1200A9, Autorise = true } }));
+            Assert.False(DossierProtege.ProprietaireNeutralise(new[] { new AceInfo { Sid = "S-1-3-4", Masque = 0x1200A9, Autorise = true, HeriteSeulement = true } }));
+            Assert.False(DossierProtege.ProprietaireNeutralise(new[] { new AceInfo { Sid = "S-1-3-4", Masque = 0x1200A9, Autorise = false } }));
+            Assert.False(DossierProtege.ProprietaireNeutralise(null));
+            // OWNER RIGHTS en lecture seule ne rend pas la DACL dangereuse.
+            Assert.True(DossierProtege.DaclSure(new[] { new AceInfo { Sid = "S-1-3-4", Masque = 0x1200A9, Autorise = true } }));
+        }
+
+        [Fact]
+        public void Dacl_attendue_elevee_retire_les_droits_implicites_du_proprietaire()
+        {
+            var aces = DossierProtege.DaclAttendue(true, neutraliserProprietaire: true).Cast<CommonAce>().ToList();
+            Assert.Equal(4, aces.Count);
+            var owner = aces.Single(a => a.SecurityIdentifier.Value == "S-1-3-4");
+            Assert.Equal((int)(FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize), owner.AccessMask);
+            Assert.Equal(AceFlags.ContainerInherit | AceFlags.ObjectInherit, owner.AceFlags);
+        }
 
         [Fact]
         public void Proprietaires_de_confiance_sont_system_administrateurs_et_trustedinstaller()
@@ -145,7 +190,9 @@ namespace GamingTweaker.Tests
             var regles = sec.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToList();
             Assert.All(regles, r => Assert.False(r.IsInherited, "règle héritée sur " + chemin));
             Assert.All(regles, r => Assert.Equal(AccessControlType.Allow, r.AccessControlType));
-            Assert.Equal(new[] { Systeme, Admins, Users }.OrderBy(x => x), regles.Select(r => r.IdentityReference.Value).OrderBy(x => x));
+            // Élevé : OWNER RIGHTS en lecture seule en plus (droits implicites du propriétaire retirés).
+            var attendus = EstEleve() ? new[] { Systeme, Admins, Users, "S-1-3-4" } : new[] { Systeme, Admins, Users };
+            Assert.Equal(attendus.OrderBy(x => x), regles.Select(r => r.IdentityReference.Value).OrderBy(x => x));
             Assert.Equal(FileSystemRights.FullControl, regles.Single(r => r.IdentityReference.Value == Systeme).FileSystemRights);
             Assert.Equal(FileSystemRights.FullControl, regles.Single(r => r.IdentityReference.Value == Admins).FileSystemRights);
             Assert.Equal(FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize, regles.Single(r => r.IdentityReference.Value == Users).FileSystemRights);

@@ -27,6 +27,10 @@ namespace GamingTweaker.Core
         public bool EstVolumeInattendu { get; set; }
         public string ProprietaireSid { get; set; }
         public bool DaclSure { get; set; }
+        /// <summary>La DACL contient une entrée OWNER RIGHTS (S-1-3-4) effective : le propriétaire n'a pas de droits implicites (WRITE_DAC).</summary>
+        public bool ProprietaireNeutralise { get; set; }
+        /// <summary>Élément du dossier Run (TEMP des scripts) : des outils lancés par les options (winget) y créent des dossiers à leur nom.</summary>
+        public bool EstTemporaire { get; set; }
     }
 
     public class DecisionProtection
@@ -41,6 +45,8 @@ namespace GamingTweaker.Core
         public string Sid { get; set; }
         public int Masque { get; set; }
         public bool Autorise { get; set; }
+        /// <summary>Entrée seulement héritable (INHERIT_ONLY) : sans effet sur l'élément lui-même.</summary>
+        public bool HeriteSeulement { get; set; }
     }
 
     public class ResultatProtection
@@ -56,7 +62,9 @@ namespace GamingTweaker.Core
     /// appartenir à SYSTEM, aux Administrateurs ou à TrustedInstaller et ne pas être un point d'analyse ; sinon l'application refuse de continuer :
     /// rien n'est jamais repris ni supprimé. Le contenu est parcouru par poignée (liens non suivis, partage en lecture seule) et sa DACL réappliquée
     /// si elle accorde plus que la lecture à un autre compte ; un lien, un lien physique, un élément d'un autre volume ou (en mode élevé) un
-    /// propriétaire non fiable dans le contenu provoquent aussi un refus.
+    /// propriétaire non fiable dans le contenu provoquent aussi un refus. Exception : dans Run (TEMP des scripts), winget crée ses dossiers au nom
+    /// de l'utilisateur même lancé élevé ; ils reçoivent la DACL protégée, dont l'entrée OWNER RIGHTS en lecture seule retire au propriétaire
+    /// ses droits implicites (WRITE_DAC) : l'utilisateur ne peut ni en changer les droits ni y écrire.
     /// </summary>
     public static class DossierProtege
     {
@@ -64,6 +72,10 @@ namespace GamingTweaker.Core
         public const string SidAdministrateurs = "S-1-5-32-544";
         public const string SidUtilisateurs = "S-1-5-32-545";
         public const string SidTrustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+        /// <summary>OWNER RIGHTS : remplace les droits implicites du propriétaire (lecture du descripteur et WRITE_DAC) par ceux de l'entrée.</summary>
+        public const string SidDroitsProprietaire = "S-1-3-4";
+        /// <summary>Sous-dossier de la racine utilisé comme TEMP des scripts (PowerShellLanceur).</summary>
+        public const string NomDossierRun = "Run";
 
         private const int LectureExecution = 0x1200A9;          // FileSystemRights.ReadAndExecute (Synchronize inclus)
         private const int ControleTotal = 0x1F01FF;             // FileSystemRights.FullControl
@@ -88,6 +100,12 @@ namespace GamingTweaker.Core
             return true;
         }
 
+        /// <summary>Vrai si une entrée « autoriser » OWNER RIGHTS s'applique à l'élément lui-même : son propriétaire n'a alors aucun droit implicite.</summary>
+        public static bool ProprietaireNeutralise(IEnumerable<AceInfo> aces)
+        {
+            return aces != null && aces.Any(a => a.Autorise && !a.HeriteSeulement && a.Sid == SidDroitsProprietaire);
+        }
+
         /// <param name="verifierProprietaire">Vrai quand l'appli est élevée. Hors élévation (tests), tout est créé par l'utilisateur courant : seuls liens et redirections sont refusés.</param>
         public static DecisionProtection Decider(EntreeProtection e, bool verifierProprietaire, string chemin)
         {
@@ -100,21 +118,33 @@ namespace GamingTweaker.Core
             if (e.EstVolumeInattendu)
                 return Refus("élément situé sur un autre volume (redirection) : " + chemin);
             if (verifierProprietaire && !ProprietaireDeConfiance(e.ProprietaireSid))
-                return Refus("propriétaire non fiable (" + (e.ProprietaireSid ?? "inconnu") + ") : " + chemin);
-            if (e.EstRacine || !e.DaclSure) return new DecisionProtection { Action = ActionProtection.Appliquer };
+            {
+                // Dans Run (TEMP des scripts), winget crée ses dossiers au nom de l'utilisateur, même lancé élevé : la DACL protégée,
+                // avec OWNER RIGHTS en lecture seule, lui retire tout droit implicite de propriétaire. Partout ailleurs : refus.
+                if (e.EstRacine || !e.EstTemporaire)
+                    return Refus("propriétaire non fiable (" + (e.ProprietaireSid ?? "inconnu") + ") : " + chemin);
+                return new DecisionProtection { Action = ActionProtection.Appliquer };
+            }
+            // Élevé : DACL sans OWNER RIGHTS (dossier créé par une version précédente) réécrite une fois.
+            if (e.EstRacine || !e.DaclSure || (verifierProprietaire && !e.ProprietaireNeutralise)) return new DecisionProtection { Action = ActionProtection.Appliquer };
             return new DecisionProtection { Action = ActionProtection.Aucune };
         }
 
         private static DecisionProtection Refus(string raison) { return new DecisionProtection { Action = ActionProtection.Refuser, Raison = raison }; }
 
-        /// <summary>DACL appliquée : SYSTEM et Administrateurs contrôle total, Utilisateurs lecture et exécution (héritables pour un dossier).</summary>
-        public static RawAcl DaclAttendue(bool dossier)
+        /// <summary>
+        /// DACL appliquée : SYSTEM et Administrateurs contrôle total, Utilisateurs lecture et exécution (héritables pour un dossier) et, en mode
+        /// élevé, OWNER RIGHTS lecture et exécution : un élément créé au nom de l'utilisateur (winget) ne lui donne aucun droit de plus.
+        /// </summary>
+        public static RawAcl DaclAttendue(bool dossier, bool neutraliserProprietaire = false)
         {
             var flags = dossier ? AceFlags.ContainerInherit | AceFlags.ObjectInherit : AceFlags.None;
             var acl = new RawAcl(GenericAcl.AclRevision, 3);
             acl.InsertAce(acl.Count, new CommonAce(flags, AceQualifier.AccessAllowed, ControleTotal, new SecurityIdentifier(SidSysteme), false, null));
             acl.InsertAce(acl.Count, new CommonAce(flags, AceQualifier.AccessAllowed, ControleTotal, new SecurityIdentifier(SidAdministrateurs), false, null));
             acl.InsertAce(acl.Count, new CommonAce(flags, AceQualifier.AccessAllowed, LectureExecution, new SecurityIdentifier(SidUtilisateurs), false, null));
+            if (neutraliserProprietaire)
+                acl.InsertAce(acl.Count, new CommonAce(flags, AceQualifier.AccessAllowed, LectureExecution, new SecurityIdentifier(SidDroitsProprietaire), false, null));
             return acl;
         }
 
@@ -127,7 +157,11 @@ namespace GamingTweaker.Core
             s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(SidSysteme), FileSystemRights.FullControl, heritage, PropagationFlags.None, AccessControlType.Allow));
             s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(SidAdministrateurs), FileSystemRights.FullControl, heritage, PropagationFlags.None, AccessControlType.Allow));
             s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(SidUtilisateurs), FileSystemRights.ReadAndExecute, heritage, PropagationFlags.None, AccessControlType.Allow));
-            if (definirProprietaire) s.SetOwner(new SecurityIdentifier(SidAdministrateurs));
+            if (definirProprietaire)
+            {
+                s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(SidDroitsProprietaire), FileSystemRights.ReadAndExecute, heritage, PropagationFlags.None, AccessControlType.Allow));
+                s.SetOwner(new SecurityIdentifier(SidAdministrateurs));
+            }
             return s;
         }
 
@@ -162,14 +196,14 @@ namespace GamingTweaker.Core
             if (string.IsNullOrWhiteSpace(racine)) throw new ArgumentException("Dossier à sécuriser non précisé.");
             racine = Path.GetFullPath(racine).TrimEnd('\\');
             if (!Existe(racine)) CreerDossier(racine, definirProprietaire);
-            Traiter(racine, true, definirProprietaire, 0);
+            Traiter(racine, true, definirProprietaire, 0, false);
         }
 
         /// <summary>
         /// Traite un élément par sa poignée, ouverte sans suivre les liens et en partage lecture seule. Pour un dossier, la poignée est tenue
         /// pendant le traitement de ses enfants. Lève une exception (texte en français) au premier élément refusé.
         /// </summary>
-        private static void Traiter(string chemin, bool estRacine, bool verifierProprietaire, uint volumeRacine)
+        private static void Traiter(string chemin, bool estRacine, bool verifierProprietaire, uint volumeRacine, bool estTemporaire)
         {
             using (var h = Ouvrir(chemin))
             {
@@ -184,14 +218,17 @@ namespace GamingTweaker.Core
                 {
                     EstRacine = estRacine, EstDossier = estDossier, EstLien = (info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0,
                     NombreLiens = (int)info.NumberOfLinks, EstVolumeInattendu = !estRacine && info.VolumeSerialNumber != volumeRacine,
-                    ProprietaireSid = proprio, DaclSure = DaclSure(aces),
+                    ProprietaireSid = proprio, DaclSure = DaclSure(aces), ProprietaireNeutralise = ProprietaireNeutralise(aces), EstTemporaire = estTemporaire,
                 }, verifierProprietaire, chemin);
 
                 if (d.Action == ActionProtection.Refuser) throw new IOException("Refus de sécurité, " + d.Raison);
-                if (d.Action == ActionProtection.Appliquer) Appliquer(h, chemin, estDossier);
+                if (d.Action == ActionProtection.Appliquer) Appliquer(h, chemin, estDossier, verifierProprietaire);
+                if (d.Action == ActionProtection.Appliquer && verifierProprietaire && !ProprietaireDeConfiance(proprio))
+                    TraceAppli.Ecrire("dossier protégé : élément de Run au nom d'un utilisateur (" + proprio + "), droits du propriétaire retirés : " + chemin);
                 if (estDossier)
                     foreach (var enfant in Directory.GetFileSystemEntries(chemin))
-                        Traiter(enfant, false, verifierProprietaire, volumeRacine);
+                        Traiter(enfant, false, verifierProprietaire, volumeRacine,
+                            estTemporaire || (estRacine && string.Equals(Path.GetFileName(enfant), NomDossierRun, StringComparison.OrdinalIgnoreCase)));
             }
         }
 
@@ -233,7 +270,7 @@ namespace GamingTweaker.Core
                         var k = a as KnownAce;
                         if (k == null) { aces.Add(new AceInfo { Sid = "?", Masque = -1, Autorise = true }); continue; } // inconnu : considéré dangereux
                         bool autorise = k.AceType == AceType.AccessAllowed || k.AceType == AceType.AccessAllowedObject || k.AceType == AceType.AccessAllowedCallback || k.AceType == AceType.AccessAllowedCallbackObject;
-                        aces.Add(new AceInfo { Sid = k.SecurityIdentifier.Value, Masque = k.AccessMask, Autorise = autorise });
+                        aces.Add(new AceInfo { Sid = k.SecurityIdentifier.Value, Masque = k.AccessMask, Autorise = autorise, HeriteSeulement = (k.AceFlags & AceFlags.InheritOnly) != 0 });
                     }
                 }
             }
@@ -243,11 +280,11 @@ namespace GamingTweaker.Core
         /// <summary>
         /// Écrit la DACL (jamais le propriétaire) sur la poignée par SetKernelObjectSecurity : aucune propagation automatique vers le contenu.
         /// </summary>
-        private static void Appliquer(SafeFileHandle h, string chemin, bool estDossier)
+        private static void Appliquer(SafeFileHandle h, string chemin, bool estDossier, bool neutraliserProprietaire)
         {
             var sd = new RawSecurityDescriptor(
                 ControlFlags.DiscretionaryAclPresent | ControlFlags.DiscretionaryAclProtected | ControlFlags.SelfRelative,
-                null, null, null, DaclAttendue(estDossier));
+                null, null, null, DaclAttendue(estDossier, neutraliserProprietaire));
             var octets = new byte[sd.BinaryLength]; sd.GetBinaryForm(octets, 0);
             if (!SetKernelObjectSecurity(h, DACL_SECURITY_INFORMATION, octets))
             {

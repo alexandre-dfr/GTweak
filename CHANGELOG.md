@@ -26,6 +26,7 @@ Pour publier une version : renommez « Non publié » en `[X.Y.Z] - AAAA-MM-JJ`,
 
 ### Corrections
 
+- Démarrage refusé (« Le dossier de données … n'est pas sûr : propriétaire non fiable … Run\WinGet ») après une installation par winget : winget crée son dossier temporaire au nom de l'utilisateur. Ce dossier ne bloque plus le démarrage, et l'utilisateur n'a plus aucun droit dessus, comme sur tout le dossier de données (entrée OWNER RIGHTS en lecture seule).
 - Installation du pilote NVIDIA et désinstallation de OneDrive limitées à 15 min comme les autres installateurs (elles attendaient aussi chaque processus enfant resté ouvert).
 - Fin d'exécution : un programme lancé par une option qui garde la sortie ouverte ne fige plus la fenêtre d'exécution.
 - Démarrage : un service WMI qui ne répond plus ne bloque plus l'ouverture (15 s au plus, valeurs inconnues à la place).

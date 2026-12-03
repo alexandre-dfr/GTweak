@@ -69,7 +69,7 @@ namespace GamingTweaker.Core
         /// </summary>
         public static string ChoisirDossierRun(bool admin, string racineProtegee, string tempUtilisateur)
         {
-            return admin ? Path.Combine(racineProtegee, "Run") : Path.Combine(tempUtilisateur, "GamingTweaker", "Run");
+            return admin ? Path.Combine(racineProtegee, DossierProtege.NomDossierRun) : Path.Combine(tempUtilisateur, "GamingTweaker", "Run");
         }
 
         public static string PreparerDossierRun()

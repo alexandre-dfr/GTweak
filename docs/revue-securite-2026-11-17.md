@@ -83,3 +83,12 @@ Un installateur (direct ou lancé par winget) qui ne se terminait pas, par exemp
 ### 11. Analyse statique des scripts
 
 La CI lance PSScriptAnalyzer (version épinglée) sur les fonctions communes, les scripts du catalogue et les outils : les règles de `tools/PSScriptAnalyzerSettings.psd1` (exécution de texte, secrets en clair, opérateurs trompeurs…) bloquent le build ; les autres sont décomptées dans le résumé.
+
+## Suite du 3 décembre 2026 : dossier temporaire de winget
+
+### 12. Dossier créé au nom de l'utilisateur dans Run (corrigé)
+
+- **Où :** `DossierProtege` (`Core/DossierProtege.cs`) ; `TEMP` des scripts = `%ProgramFiles%\GamingTweaker\Run` (`PowerShellLanceur.EnvironnementPropre`).
+- **Constat :** winget, lancé élevé par le menu Installation, crée `Run\WinGet` avec l'utilisateur du bureau pour propriétaire. Un propriétaire garde des droits implicites (`READ_CONTROL`, `WRITE_DAC`) : sans élévation, l'utilisateur pouvait se donner l'écriture sur ce dossier, où winget dépose des installateurs qu'il lance en administrateur. La vérification du démarrage le détectait et l'appli refusait de démarrer.
+- **Correctif :** en mode élevé, la DACL protégée contient en plus OWNER RIGHTS (`S-1-3-4`) en lecture et exécution, héritée : le propriétaire d'un élément n'a plus aucun droit implicite. Les DACL existantes sans cette entrée sont réécrites une fois au démarrage. Dans `Run` seulement, un élément au nom d'un utilisateur reçoit cette DACL au lieu de provoquer un refus (tracé dans `app.log`) ; ailleurs, et pour la racine, le refus reste. Liens, liens physiques et redirections restent refusés partout.
+
