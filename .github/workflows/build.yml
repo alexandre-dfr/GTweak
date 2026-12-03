@@ -41,7 +41,7 @@ jobs:
       # Numéro de build lu par le .csproj (révision de la version : <Version>.<numéro>), identique pour la compilation et les tests.
       GT_BUILD: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Le jeton n'est pas laissé dans .git/config pendant la compilation et les tests ; « gh » le reçoit seulement aux étapes de publication.
           persist-credentials: false
