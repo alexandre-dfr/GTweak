@@ -19,7 +19,7 @@ namespace GamingTweaker.Tests
             ProcessusBorne.DelaiFluxMs = 1000;
             try
             {
-                var psi = new ProcessStartInfo(SystemExe.Chemin("cmd.exe"), "/d /c start /b " + SystemExe.Chemin("ping.exe") + " -n 20 127.0.0.1")
+                var psi = new ProcessStartInfo(SystemExe.Chemin("cmd.exe"), "/d /c start /b " + Path.Combine(SystemExe.DossierSystem32, "ping.exe") + " -n 20 127.0.0.1")
                 { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 var chrono = Stopwatch.StartNew();
                 var r = ProcessusBorne.Executer(psi, 60000, CancellationToken.None, "test");

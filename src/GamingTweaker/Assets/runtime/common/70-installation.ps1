@@ -118,7 +118,7 @@ function Wait-GTInstaller($Process, [int]$TimeoutSec) {
         & $taskkill /PID $Process.Id /T /F 2>&1 | Out-Null
         throw ('l''installateur ne s''est pas terminé en ' + [math]::Round($TimeoutSec / 60) + ' min : arrêté (une fenêtre attendait peut-être une réponse)')
     }
-    $Process.WaitForExit()
+    [void]$Process.WaitForExit()
     return [int]$Process.ExitCode
 }
 
