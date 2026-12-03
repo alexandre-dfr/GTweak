@@ -35,6 +35,15 @@ namespace GamingTweaker.Core
         public int ExitCode { get; set; }
     }
 
+    /// <summary>Dernière session de la routine planifiée terminée en échec (pas encore signalée).</summary>
+    public class RoutineEnEchec
+    {
+        public string SessionDir { get; set; }
+        public DateTime Debut { get; set; }
+        public int Echecs { get; set; }
+        public bool Interrompue { get; set; }
+    }
+
     public class SessionInterrompue
     {
         public string SessionDir { get; set; }
@@ -63,6 +72,10 @@ namespace GamingTweaker.Core
             [JsonProperty("etat")] public string Etat { get; set; }
             [JsonProperty("debut")] public string Debut { get; set; }
             [JsonProperty("fin", NullValueHandling = NullValueHandling.Ignore)] public string Fin { get; set; }
+            /// <summary>Vrai pour une session de la routine planifiée (--silent) ; absent sinon.</summary>
+            [JsonProperty("routine", NullValueHandling = NullValueHandling.Ignore)] public bool? Routine { get; set; }
+            /// <summary>Code de sortie de la session terminée (0 : tout appliqué ou ignoré ; 1 : au moins un échec).</summary>
+            [JsonProperty("code", NullValueHandling = NullValueHandling.Ignore)] public int? Code { get; set; }
         }
 
         private const string Format = "yyyy-MM-ddTHH:mm:ss";
@@ -111,8 +124,14 @@ namespace GamingTweaker.Core
                 RestorePointResult rp;
                 // Toutes les 30 s, le temps écoulé : l'utilisateur voit que la création avance (jusqu'à 10 min).
                 var debutPoint = DateTime.UtcNow;
-                using (log == null ? null : new Timer(_ => log.Report(TexteAttentePoint(DateTime.UtcNow - debutPoint)), null, 30000, 30000))
-                    rp = await CreerPointAsync("GamingTweaker " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), ct).ConfigureAwait(false);
+                // Un rappel du minuteur peut partir pendant ou juste après sa libération : le drapeau empêche une ligne « toujours en cours »
+                // après la fin de la création.
+                var pointTermine = 0;
+                using (log == null ? null : new Timer(_ => { if (Volatile.Read(ref pointTermine) == 0) log.Report(TexteAttentePoint(DateTime.UtcNow - debutPoint)); }, null, 30000, 30000))
+                {
+                    try { rp = await CreerPointAsync("GamingTweaker " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), ct).ConfigureAwait(false); }
+                    finally { Volatile.Write(ref pointTermine, 1); }
+                }
                 if (rp == null && ct.IsCancellationRequested)
                 {
                     // Annulé pendant la création : rien n'a été modifié. Windows peut terminer le point en arrière-plan, sans conséquence.
@@ -138,7 +157,7 @@ namespace GamingTweaker.Core
             var debut = DateTime.Now;
             report.SessionDir = CreateSessionDir(req.Paths.SessionsDir, debut);
             var debutTxt = debut.ToString(Format, CultureInfo.InvariantCulture);
-            WriteState(report.SessionDir, new SessionState { Etat = "Running", Debut = debutTxt });
+            WriteState(report.SessionDir, new SessionState { Etat = "Running", Debut = debutTxt, Routine = req.Silent ? true : (bool?)null });
             TraceAppli.Ecrire("session " + Path.GetFileName(report.SessionDir) + (req.Silent ? " (routine)" : "") + " : " + selected.Count + " option(s) : " + string.Join(", ", selected.Select(i => i.Id)));
             var logFile = Path.Combine(report.SessionDir, "log.txt");
             var logLock = new object();
@@ -248,6 +267,8 @@ namespace GamingTweaker.Core
                 Etat = echec ? "Failed" : "Done",
                 Debut = debutTxt,
                 Fin = DateTime.Now.ToString(Format, CultureInfo.InvariantCulture),
+                Routine = req.Silent ? true : (bool?)null,
+                Code = report.ExitCode,
             });
             return report;
         }
@@ -291,6 +312,70 @@ namespace GamingTweaker.Core
                 catch (Exception ex) { TraceAppli.Erreur("Session interrompue : état illisible", ex); /* état illisible : ignoré */ }
             }
             return null;
+        }
+
+        /// <summary>Fichier du dossier machine : nom de la dernière session de routine en échec déjà signalée (signalée une seule fois).</summary>
+        public const string FichierRoutineSignalee = "routine-signalee.txt";
+
+        /// <summary>
+        /// Dernière session de la routine planifiée, si elle s'est terminée avec au moins un échec (code 1) ou interrompue, et n'a pas
+        /// encore été signalée ; sinon null. Seule la plus récente des sessions de routine compte : une routine réussie depuis efface l'alerte.
+        /// </summary>
+        public static RoutineEnEchec DerniereRoutineEnEchec(string machineDir)
+        {
+            var dir = Path.Combine(machineDir ?? "", "Sessions");
+            if (!Directory.Exists(dir)) return null;
+            string signalee = null;
+            try { var f = Path.Combine(machineDir, FichierRoutineSignalee); if (File.Exists(f)) signalee = File.ReadAllText(f, Encoding.UTF8).Trim(); }
+            catch (Exception ex) { TraceAppli.Erreur("routine signalée : fichier illisible", ex); }
+            foreach (var d in Directory.GetDirectories(dir).OrderByDescending(x => Path.GetFileName(x), StringComparer.Ordinal))
+            {
+                SessionState st;
+                try
+                {
+                    var f = Path.Combine(d, "state.json");
+                    if (!File.Exists(f)) continue;
+                    st = JsonConvert.DeserializeObject<SessionState>(File.ReadAllText(f, Encoding.UTF8), new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
+                }
+                catch (Exception ex) { TraceAppli.Erreur("routine : état illisible", ex); continue; }
+                if (st == null || st.Routine != true) continue;
+                // Routine la plus récente : réussie, ou déjà signalée, rien à dire.
+                bool enEchec = st.Etat == "Failed" || st.Etat == "Running" || (st.Code.HasValue && st.Code.Value != 0);
+                if (!enEchec || string.Equals(Path.GetFileName(d), signalee, StringComparison.OrdinalIgnoreCase)) return null;
+                DateTime debut;
+                if (!DateTime.TryParseExact(st.Debut ?? "", Format, CultureInfo.InvariantCulture, DateTimeStyles.None, out debut)) debut = Directory.GetCreationTime(d);
+                int echecs = 0;
+                try
+                {
+                    var rf = Path.Combine(d, "report.json");
+                    if (File.Exists(rf))
+                    {
+                        var r = JsonConvert.DeserializeObject<SessionReport>(File.ReadAllText(rf, Encoding.UTF8), new StringEnumConverter());
+                        if (r != null) echecs = r.Items.Count(i => i.Status == OutcomeStatus.Failed);
+                    }
+                }
+                catch (Exception ex) { TraceAppli.Erreur("routine : rapport illisible", ex); }
+                return new RoutineEnEchec { SessionDir = d, Debut = debut, Echecs = echecs, Interrompue = st.Etat != "Done" };
+            }
+            return null;
+        }
+
+        /// <summary>Note la session comme signalée : l'alerte ne revient pas au prochain démarrage. Non bloquant.</summary>
+        public static void MarquerRoutineSignalee(string machineDir, string sessionDir)
+        {
+            try { File.WriteAllText(Path.Combine(machineDir, FichierRoutineSignalee), Path.GetFileName(sessionDir ?? ""), new UTF8Encoding(false)); }
+            catch (Exception ex) { TraceAppli.Erreur("routine signalée : écriture", ex); }
+        }
+
+        /// <summary>Texte du bandeau de l'accueil (testé).</summary>
+        public static string TexteRoutineEnEchec(RoutineEnEchec r)
+        {
+            if (r == null) return "";
+            var quand = r.Debut.ToString("dd/MM/yyyy à HH:mm", CultureInfo.GetCultureInfo("fr-FR"));
+            var quoi = r.Interrompue ? "s'est arrêtée avant la fin"
+                : r.Echecs > 0 ? "a terminé avec " + r.Echecs + " option(s) en échec"
+                : "a terminé avec une erreur";
+            return "La routine planifiée du " + quand + " " + quoi + " : voir Historique > Sessions.";
         }
 
         private static string CreateSessionDir(string sessionsDir, DateTime debut)

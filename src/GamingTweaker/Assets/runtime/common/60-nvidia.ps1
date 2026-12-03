@@ -192,9 +192,12 @@ function Install-TweakNvidiaDriver {
         Save-GTDownload -Url $Url -Dest $dest
         $lock = Open-GTLockedFile $dest
         Confirm-GTNvidiaInstaller -Path $dest
-        $p = Start-Process -FilePath $dest -ArgumentList '-s', '-noreboot' -Wait -PassThru
-        if ($p.ExitCode -ne 0) { throw ('L''installateur NVIDIA a échoué (code ' + $p.ExitCode + ').') }
-        return $p.ExitCode
+        # Borne comme les autres installateurs (Wait-GTInstaller : 15 min, puis arret avec ses enfants). -Wait attendait aussi
+        # chaque processus enfant laisse ouvert, jusqu'a la limite de l'option.
+        $p = Start-Process -FilePath $dest -ArgumentList '-s', '-noreboot' -PassThru
+        $code = Wait-GTInstaller $p $script:GT_InstallerTimeoutSec
+        if ($code -ne 0) { throw ('L''installateur NVIDIA a échoué (code ' + $code + ').') }
+        return $code
     } finally {
         if ($null -ne $lock) { $lock.Dispose() }
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue

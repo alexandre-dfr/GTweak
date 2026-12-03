@@ -216,6 +216,8 @@ function Remove-TweakOneDrive {
     if (-not (Test-Path -LiteralPath $exe)) { throw 'Le désinstalleur de OneDrive (OneDriveSetup.exe) est introuvable.' }
     Write-GTJournal 'wingetapp' 'Microsoft.OneDrive' $true 'winget' $null
     Get-Process -Name 'OneDrive' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    $p = Start-Process -FilePath $exe -ArgumentList '/uninstall' -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw ('Le désinstalleur de OneDrive a échoué (code ' + $p.ExitCode + ').') }
+    # Borne (Wait-GTInstaller) : -Wait attendait aussi les processus enfants laisses ouverts, jusqu'a la limite de l'option.
+    $p = Start-Process -FilePath $exe -ArgumentList '/uninstall' -PassThru
+    $code = Wait-GTInstaller $p $script:GT_InstallerTimeoutSec
+    if ($code -ne 0) { throw ('Le désinstalleur de OneDrive a échoué (code ' + $code + ').') }
 }

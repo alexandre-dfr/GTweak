@@ -8,6 +8,10 @@ Pour publier une version : renommez « Non publié » en `[X.Y.Z] - AAAA-MM-JJ`,
 
 ### Ajouts
 
+- Historique > Mesures : « Exporter… » enregistre la comparaison avant / après (relevés ou parties) en page HTML, à garder ou à partager.
+- Importer un profil : la liste des options qu'il coche en plus et décoche est affichée avant l'import (rien n'est importé sur « Non »).
+- Raccourcis clavier : Ctrl+Entrée ouvre l'Aperçu, Ctrl+S enregistre la sélection en profil, Ctrl+O importe un profil.
+- Routine planifiée terminée en échec ou interrompue : signalée une fois dans le bandeau de l'accueil, avec le nombre d'options en échec.
 - Historique > « Rapport pour le support… » : un .zip des journaux et des 3 dernières sessions, nom d'utilisateur et nom du PC masqués, rien n'est envoyé.
 - Ligne de commande : `--profile <fichier> --dry-run` affiche ce que ferait la routine, sans rien modifier.
 - Diagnostic : pilote graphique ancien, la mise à jour NVIDIA est cochée ou la page des pilotes AMD / Intel s'ouvre ; disque presque plein, les nettoyages Sûr sont cochés.
@@ -22,6 +26,10 @@ Pour publier une version : renommez « Non publié » en `[X.Y.Z] - AAAA-MM-JJ`,
 
 ### Corrections
 
+- Installation du pilote NVIDIA et désinstallation de OneDrive limitées à 15 min comme les autres installateurs (elles attendaient aussi chaque processus enfant resté ouvert).
+- Fin d'exécution : un programme lancé par une option qui garde la sortie ouverte ne fige plus la fenêtre d'exécution.
+- Démarrage : un service WMI qui ne répond plus ne bloque plus l'ouverture (15 s au plus, valeurs inconnues à la place).
+- Point de restauration : plus de ligne « toujours en cours » après la fin de sa création.
 - Annuler pendant la création du point de restauration rend la main tout de suite (sans rien appliquer) au lieu d'attendre jusqu'à 10 min ; une annulation n'attend plus la détection.
 - Ajout de jeux au Mode Jeu automatique et mise à jour intégrée : une erreur inattendue s'affiche en message au lieu du rapport d'erreur.
 - Mise à jour intégrée : une connexion bloquée est arrêtée après 60 s sans données, une connexion lente qui avance va au bout.

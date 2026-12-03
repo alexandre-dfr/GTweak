@@ -190,6 +190,8 @@
                                  Visibility="{Binding EnReleve, Converter={StaticResource BoolVis}}"/>
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
                         <Button Content="Avant / après" Command="{Binding ComparerCommand}" ToolTip="Compare les deux relevés les plus récents (faites-en un avant d'optimiser, un autre après), ou les deux que vous avez cochés"/>
+                        <Button Content="Exporter…" Command="{Binding ExporterComparaisonCommand}" Margin="8,0,0,0"
+                                ToolTip="Enregistre la comparaison affichée (relevés ou parties) en page HTML, à garder ou à partager"/>
                     </StackPanel>
                 </Grid>
                 <!-- Mesure en jeu : FPS et 1 % bas d'une partie, avant / après -->

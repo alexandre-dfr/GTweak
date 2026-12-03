@@ -96,6 +96,37 @@ namespace GamingTweaker.Tests
         }
 
         [Fact]
+        public void Importer_montre_ce_qui_change_et_n_importe_rien_si_refuse()
+        {
+            var pc1 = Pc("pc1");
+            Cocher(pc1, "opt.a");
+            var fichier = Path.Combine(tmp, "Diff.json");
+            Assert.Null(pc1.ExporterProfil(fichier));
+
+            var pc2 = Pc("pc2");
+            Cocher(pc2, "opt.b");
+            string vu = null;
+            Assert.Null(pc2.ImporterProfil(fichier, n => true, t => { vu = t; return false; }));
+            Assert.Contains("Cochées en plus (1)", vu);
+            Assert.Contains("Décochées (1)", vu);
+            Assert.DoesNotContain("Diff", pc2.ProfilsDisponibles);
+            Assert.Equal(new[] { "opt.b" }, Coches(pc2));
+
+            Assert.Null(pc2.ImporterProfil(fichier, n => true, t => true));
+            Assert.Equal(new[] { "opt.a" }, Coches(pc2));
+        }
+
+        [Fact]
+        public void Un_profil_identique_a_la_selection_ne_demande_rien()
+        {
+            Assert.Null(MainViewModel.TexteDifferences("P", new[] { "a", "b" }, new[] { "b", "a" }, id => id));
+            var t = MainViewModel.TexteDifferences("P", new string[0], Enumerable.Range(0, 20).Select(i => "o" + i.ToString("00")), id => id);
+            Assert.Contains("Cochées en plus (20)", t);
+            Assert.Contains("… et 8 autre(s)", t);
+            Assert.DoesNotContain("Décochées", t);
+        }
+
+        [Fact]
         public void Un_profil_importe_ne_peut_pas_prendre_le_nom_d_un_profil_integre()
         {
             // Nom affiché d'un profil intégré (« … (intégré) ») : c'est lui qui est réservé.

@@ -83,7 +83,10 @@ namespace GamingTweaker.Tests
             Assert.Equal(1, (int)Registry.CurrentUser.OpenSubKey(Cle).GetValue("a"));
             foreach (var f in new[] { "report.json", "report.txt", "state.json", "journal.jsonl", "log.txt" })
                 Assert.True(File.Exists(Path.Combine(r.SessionDir, f)), f);
-            Assert.Equal("Done", (string)JObject.Parse(File.ReadAllText(Path.Combine(r.SessionDir, "state.json")))["etat"]);
+            var etat = JObject.Parse(File.ReadAllText(Path.Combine(r.SessionDir, "state.json")));
+            Assert.Equal("Done", (string)etat["etat"]);
+            Assert.True((bool)etat["routine"]);   // Req(..., silent: true) : session de la routine
+            Assert.Equal(0, (int)etat["code"]);
             var last = JArray.Parse(File.ReadAllText(Path.Combine(Paths().MachineDir, "last-applied.json")));
             Assert.Contains("a", last.Select(t => (string)t));
         }
